@@ -7,6 +7,47 @@ Heredero de la filosofía de [NanoOS](https://github.com/Dekeitt/nano-os) y
 minimizar ROM, RAM, instrucciones, dispositivos y consumo **sin ocultar el
 coste de las funciones en firmware externo**.
 
+## Hito 04 — escritorio autónomo de **2 KiB de ROM**
+
+Ya funciona en el modelo de hardware de 8 bits sin ninguna entrada UART.
+El W65C02 ejecuta un escritorio por vistas a pantalla completa con notas,
+calculadora hexadecimal y ejecución de programas. El teclado es una
+matriz pasiva de 64 teclas leída por la propia CPU mediante W65C22.
+
+| Inicio | Calculadora |
+|---|---|
+| ![Inicio](docs/captures/desktop-home.png) | ![Calculadora](docs/captures/desktop-calc.png) |
+| **Notas** | **Intérprete** |
+| ![Notas](docs/captures/desktop-notes.png) | ![Programa](docs/captures/desktop-program.png) |
+
+Estas capturas son píxeles de la GDDRAM generados por el código máquina.
+No hay renderizador de UI en el anfitrión.
+
+| Métrica H04 | Resultado |
+|---|---:|
+| ROM completa | **2.048 B** |
+| ROM ocupada | 1.742 B |
+| Relleno disponible | 306 B |
+| SRAM física mapeada / página cero usada | 512 B / 79 B |
+| Pila máxima observada | 11 B |
+| NVRAM / GDDRAM separadas | 128 B / 1.024 B |
+| Arranque frío | 8.816 instrucciones / 26.148 ciclos activos |
+| Reposo lógico | 0 instrucciones, ningún tick |
+| Verificación local acumulada | 29 tests |
+
+```sh
+make desktop test demo-desktop
+make desktop-run
+```
+
+El visor local usa Tkinter para mostrar los píxeles, no para implementar
+el escritorio; el modo headless está probado, la ventana Tk no se ha
+ensayado en entorno gráfico. Teclas 1/2/3 abren apps, Esc regresa a inicio.
+No se necesita UART ni firmware de teclado auxiliar. El hardware real
+sigue pendiente: no se afirma consumo medido ni récord mundial.
+
+[Arquitectura de escritorio, matriz, métricas y uso](docs/desktop.md).
+
 ## Hito 03 — primera interfaz en **1 KiB de ROM**
 
 El perfil visual dibuja directamente en un controlador SSD1306 de
@@ -134,6 +175,7 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 
 - [Arquitectura y mapa de memoria (H01)](docs/architecture.md)
 - [Interfaz OLED, medidas y contrato de placa (H03)](docs/oled.md)
+- [Escritorio autónomo, teclado y calculadora (H04)](docs/desktop.md)
 - [Benchmark reproducible y límites](docs/measurements.md)
 - [Hoja de ruta y criterios del récord](docs/roadmap.md)
 - [Código nativo](src/atom.asm)
@@ -144,6 +186,7 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 No afirmamos que AtomOS ya sea el sistema operativo más pequeño del mundo:
 existen monitores, Forths y sistemas de sector de arranque aún menores o con
 funciones diferentes. H01 es una base para medir y evolucionar, no todavía
-un escritorio completo. Sin aislamiento ni sistema de archivos general. El perfil H03 tiene
-un controlador gráfico mínimo, sin escritorio completo. El objetivo de escritorio de 4 KiB es una hipótesis
-de trabajo, no una medición. La licencia queda pendiente de elección.
+un escritorio completo. Sin aislamiento ni sistema de archivos general. H03 tiene un controlador gráfico mínimo. H04 ya tiene un escritorio
+modal de 2 KiB verificado en emulación, sin ventanas solapadas, multitarea
+ni aislamiento. Falta la placa real y una comparación funcional homogénea.
+La licencia queda pendiente de elección.

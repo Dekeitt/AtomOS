@@ -127,6 +127,7 @@ declara aparte y no se presenta como SRAM ahorrada en la máquina total.
 La entrada sigue siendo UART. Una ráfaga real puede provocar overruns
 mientras se dibuja: la cola del anfitrión del emulador no es un FIFO
 hardware. La entrada pausada/handshake real debe probarse con la placa.
-No hay aún teclado independiente, ventanas, calculadora con interfaz
-propia ni aislamiento. H02 exige verificación física de alimentación,
+H03 no tiene teclado independiente ni calculadora propia; el
+[perfil H04](desktop.md) añade ambos sin UART. No hay ventanas solapadas
+ni aislamiento. H02 exige verificación física de alimentación,
 timing, almacenamiento y consumo. No se afirma récord mundial.

@@ -30,6 +30,9 @@ oled_init_loop:
     inx
     cpx #$19
     bne oled_init_loop
+.if DESKTOP
+    rts                      ; desktop clears/draws once before display-on
+.else
     ldy #$00
 oled_clear_all:
     jsr oled_clear_page
@@ -58,6 +61,7 @@ oled_clear_all:
     sta OLED_CMD
     rts
 .endif
+.endif
 oled_config:
     .byte $ae,$d5,$80,$a8,$3f,$d3,$00,$40,$8d,$14,$20,$02,$a1,$c8,$da,$12,$81,$7f,$d9,$f1,$db,$40,$a4,$a6,$2e
 
@@ -75,12 +79,16 @@ oled_text_next:
     bra oled_text_next
 oled_text_done:
     rts
+.if DESKTOP
+.else
 oled_strings:
     ; "ATOMOS 8BIT", then 0, "E EDIT R READ S SAVE X RUN", then 0,
     ; then "NOTE", "OUTPUT". Offsets checked by tests.
     .byte $41,$54,$4f,$4d,$4f,$53,$20,$38,$42,$49,$54,$00
     .byte $45,$20,$45,$44,$49,$54,$20,$52,$20,$52,$45,$41,$44,$20,$53,$20,$53,$41,$56,$45,$20,$58,$20,$52,$55,$4e,$00
     .byte $4e,$4f,$54,$45,$00,$4f,$55,$54,$50,$55,$54,$00
+
+.endif
 
 ; Y=page. Clear exact page, never allocate screen mirror.
 oled_clear_page:
@@ -108,9 +116,15 @@ restore_cell:
     inx
     bra restore_cell
 restored_screen:
+.if DESKTOP
+    lda DIRTY
+.else
     lda #$2b
+.endif
     jmp oled_indicator
 
+.if DESKTOP
+.else
 oled_edit:
     ldy #$03
     jsr oled_clear_page
@@ -119,6 +133,7 @@ oled_edit:
     lda #$2a
     jmp oled_indicator
 
+ .endif
 oled_run:
     stz OUTPOS
     ldy #$06
@@ -138,7 +153,10 @@ oled_note_cell:
 ; Preserve X used by the script interpreter. Send all bytes to UART.
 ; OLED holds first 64 output characters; nonprintables become '?'.
 oled_output:
+.if DESKTOP
+.else
     jsr putc
+.endif
     phx
     ldx OUTPOS
     cpx #$40

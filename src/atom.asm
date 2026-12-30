@@ -27,16 +27,41 @@ OLED_DATA = $6001
 .endif
 .endif
 
+.if DESKTOP
+K_ORB = $7000
+K_ORA = $7001
+K_DDRB = $7002
+K_DDRA = $7003
+K_T1CL = $7004
+K_T1CH = $7005
+K_IFR = $700d
+K_ACR = $700b
+K_PCR = $700c
+K_IER = $700e
+K_MASK = $47
+KEY = $48
+DIRTY = $49
+C_LEFT = $4a
+C_RIGHT = $4b
+C_OP = $4c
+C_RES = $4d
+C_FLAG = $4e
+.endif
+
 .org ROM_BASE
 reset:
     sei
     cld
     ldx #$ff
     txs
+.if DESKTOP
+    jsr keyboard_init
+.else
     lda #$03
     sta ACIA
     lda #$95
     sta ACIA
+.endif
     stz LEN
     stz GEN
     lda #$ff
@@ -67,6 +92,9 @@ use_second:
     jsr restore
 
 ready:
+.if DESKTOP
+    jmp desk_boot
+.else
 .if OLED
     jsr oled_restore
 .endif
@@ -178,6 +206,8 @@ execute_cmd:
 .endif
     jsr execute
     jmp prompt
+
+.endif
 
 ; Check the record at PTR: marker, length, XOR generation/len/payload.
 ; C=1 means valid. Requires PTR high = $80. No RAM note is modified.
@@ -344,6 +374,9 @@ digit:
     jmp putc
 .endif
 
+.if DESKTOP
+.include "desktop.asm"
+.else
 ; Receive IRQ wakes WAI with I=1; no context save, no periodic tick.
 getc:
     lda ACIA
@@ -369,6 +402,7 @@ newline:
     jsr putc
     lda #$0a
     jmp putc
+.endif
 .if OLED
 .include "oled.asm"
 .endif

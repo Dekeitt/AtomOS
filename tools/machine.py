@@ -1,11 +1,13 @@
 """Strict console/OLED board model; py65 executes every guest instruction.
 
-The model is logical, not electrical or cycle-accurate: input is queued on
-the host, TX is always ready, NVRAM writes are atomic and immediately durable.
+The model is logical, not electrical or cycle-accurate: legacy serial input
+is queued on the host; desktop uses matrix contacts and a one-shot VIA timer.
+TX is always ready; NVRAM byte writes are immediately durable in the model.
 """
 from collections import deque
 from py65.devices.mpu65c02 import MPU
 from oled import OLED
+from keyboard import Matrix
 
 RAM_SIZE = 512
 NV_SIZE = 128
@@ -16,12 +18,15 @@ class PowerLoss(Exception):
 
 
 class Board:
-    def __init__(self, rom, nvram=None, cut_after=None):
+    def __init__(self, rom, nvram=None, cut_after=None, desktop=False):
         if len(rom) not in (512, 1024, 2048):
             raise ValueError("expected 512-byte console, 1024-byte parallel OLED or 2048-byte SPI OLED ROM")
+        if desktop and len(rom) != 2048:
+            raise ValueError("desktop requires 2048-byte ROM")
+        self.keyboard = Matrix() if desktop else None
         self.rom_base = 0x10000 - len(rom)
         self.oled = OLED() if len(rom) != 512 else None
-        self.spi = len(rom) == 2048
+        self.spi = len(rom) == 2048 and not desktop
         self.rom = rom
         self.ram = bytearray([0xCC] * RAM_SIZE)  # intentionally dirty on boot
         self.nvram = bytearray([0xFF] * NV_SIZE if nvram is None else nvram)
@@ -36,11 +41,17 @@ class Board:
 
     @property
     def irq(self):
+        if self.keyboard is not None:
+            return self.keyboard.irq
         return bool(self.rx and self.control & 0x80)
 
     def __getitem__(self, address):
         if 0 <= address < RAM_SIZE:
             return self.ram[address]
+        if self.keyboard is not None and 0x7000 <= address < 0x7010:
+            return self.keyboard.read(address - 0x7000)
+        if self.keyboard is not None and address in (0x4000, 0x4001):
+            raise RuntimeError("desktop has no ACIA")
         if address == 0x4000:
             return 0x02 | int(bool(self.rx)) | (0x80 if self.irq else 0)
         if address == 0x4001:
@@ -58,6 +69,10 @@ class Board:
         if 0 <= address < RAM_SIZE:
             self.ram[address] = value
             self.ram_writes.add(address)
+        elif self.keyboard is not None and 0x7000 <= address < 0x7010:
+            self.keyboard.write(address - 0x7000, value)
+        elif self.keyboard is not None and address in (0x4000, 0x4001):
+            raise RuntimeError("desktop has no ACIA")
         elif address == 0x4000:
             self.control = value
         elif address == 0x4001:
@@ -80,35 +95,79 @@ class Board:
 
 
 class Machine:
-    def __init__(self, rom, nvram=None, cut_after=None):
-        self.board = Board(rom, nvram, cut_after)
+    def __init__(self, rom, nvram=None, cut_after=None, desktop=False):
+        self.board = Board(rom, nvram, cut_after, desktop)
         self.cpu = MPU(memory=self.board, pc=None)
         self.instructions = 0
+        self.elapsed_cycles = 0
+        self.sleep_cycles = 0
 
-    def run(self, data=b"", limit=None):
-        """Return new UART output once the CPU enters WAI with no pending RX."""
+    def run(self, data=b"", limit=None, release_at=None):
+        """Run until WAI and no pending modeled event; return any new UART bytes."""
         board, cpu = self.board, self.cpu
         if limit is None:
             limit = 400000 if board.oled is not None else 100000
+        if data and board.keyboard is not None:
+            raise ValueError("desktop takes matrix contacts, not UART bytes")
         board.rx.extend(data)
         before = len(board.tx)
         for _ in range(limit):
+            if release_at is not None and self.elapsed_cycles >= release_at:
+                board.keyboard.set_contacts(())
+                release_at = None
             if cpu.waiting:
                 if not board.irq:
-                    return bytes(board.tx[before:])
+                    # In desktop mode the VIA one-shot and an external key
+                    # release can occur while the CPU executes no instructions.
+                    pending = [event for event in
+                               (release_at, board.keyboard.deadline if board.keyboard else None)
+                               if event is not None]
+                    if not pending:
+                        return bytes(board.tx[before:])
+                    next_event = min(pending)
+                    slept = next_event - self.elapsed_cycles
+                    if slept < 0:
+                        raise RuntimeError("event scheduled in the past")
+                    self.sleep_cycles += slept
+                    self.elapsed_cycles = next_event
+                    if board.keyboard:
+                        board.keyboard.advance(self.elapsed_cycles)
+                    continue
                 if not cpu.p & cpu.INTERRUPT:
-                    raise RuntimeError("H01 expects masked IRQ during WAI")
+                    raise RuntimeError("AtomOS expects masked IRQ during WAI")
                 # py65 1.2.0 models WAI but not wake from a masked level IRQ.
-                # Preserve PC and registers, as on W65C02; no interrupt vector.
                 cpu.waiting = False
+            cycles = cpu.processorCycles
             cpu.step()
             self.instructions += 1
+            self.elapsed_cycles += cpu.processorCycles - cycles
+            if board.keyboard:
+                board.keyboard.advance(self.elapsed_cycles)
         raise RuntimeError("instruction limit exceeded")
+
+    def press(self, contacts, hold_cycles=15000):
+        """Press physical switch(es), release after simulated elapsed clock cycles.
+
+        This deliberately models a finite-length host key press. It does not
+        assert real-time electrical accuracy, and the guest scans/debounces it.
+        """
+        keyboard = self.board.keyboard
+        if keyboard is None or not self.cpu.waiting:
+            raise RuntimeError("desktop must be waiting for input")
+        if not contacts or hold_cycles < 1:
+            raise ValueError("nonempty contacts and positive hold required")
+        keyboard.set_contacts(contacts)
+        try:
+            return self.run(release_at=self.elapsed_cycles + hold_cycles)
+        finally:
+            keyboard.set_contacts(())
 
     def idle(self, intervals):
         """Advance logical idle intervals without executing guest instructions."""
         if not self.cpu.waiting or self.board.irq:
             raise RuntimeError("not idle")
         # No timer, no IRQ, no stepping; not a measurement of wall time.
+        if self.board.keyboard and self.board.keyboard.deadline is not None:
+            raise RuntimeError("a timer is still armed")
         for _ in range(intervals):
             assert self.cpu.waiting and not self.board.irq

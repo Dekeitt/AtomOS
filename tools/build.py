@@ -11,14 +11,14 @@ BASE, TOP = 0xFE00, 0x10000
 BRANCHES = {"BCC", "BCS", "BEQ", "BMI", "BNE", "BPL", "BRA", "BVC", "BVS"}
 
 
-def preprocess(source, oled=False, spi=False):
-    """Compile-time OLED/SPI flags and local source includes, never guest code."""
+def preprocess(source, oled=False, spi=False, desktop=False):
+    """Compile-time OLED/SPI/DESKTOP flags and local source includes, never guest code."""
     stack = []
     active = True
     for raw in source.splitlines():
         line = raw.split(";")[0].strip()
-        if line in (".if OLED", ".if SPI"):
-            enabled = oled if line == ".if OLED" else spi
+        if line in (".if OLED", ".if SPI", ".if DESKTOP"):
+            enabled = {".if OLED": oled, ".if SPI": spi, ".if DESKTOP": desktop}[line]
             stack.append((active, enabled, False))
             active = active and enabled
         elif line == ".else":
@@ -30,20 +30,23 @@ def preprocess(source, oled=False, spi=False):
         elif line == ".endif":
             active, _, _ = stack.pop()
         elif active:
-            if line == '.include "oled.asm"':
-                yield from preprocess((ROOT / "src/oled.asm").read_text(), oled, spi)
+            if line in ('.include "oled.asm"', '.include "desktop.asm"'):
+                name = line.split('"')[1]
+                yield from preprocess((ROOT / "src" / name).read_text(), oled, spi, desktop)
             else:
                 yield raw
     if stack:
         raise ValueError("unclosed .if")
 
 
-def assemble(source, oled=False, spi=False):
+def assemble(source, oled=False, spi=False, desktop=False):
+    if desktop and (not oled or spi):
+        raise ValueError("desktop requires parallel OLED")
     if spi and not oled:
         raise ValueError("SPI requires OLED")
-    base = (0xF800 if spi else 0xFC00) if oled else BASE
+    base = (0xF800 if spi or desktop else 0xFC00) if oled else BASE
     lines = [(i, s.split(";")[0].strip()) for i, s in
-             enumerate(preprocess(source, oled, spi), 1)]
+             enumerate(preprocess(source, oled, spi, desktop), 1)]
     symbols = {"ROM_BASE": base}
     code = bytearray([0xFF] * (TOP - base))
     used = set()
@@ -115,11 +118,11 @@ def assemble(source, oled=False, spi=False):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, default=ROOT / "build")
-    p.add_argument("--profile", choices=["console", "oled", "oled-spi"], default="console")
+    p.add_argument("--profile", choices=["console", "oled", "oled-spi", "desktop"], default="console")
     args = p.parse_args()
     oled = args.profile != "console"
     spi = args.profile == "oled-spi"
-    rom, symbols, used = assemble((ROOT / "src/atom.asm").read_text(), oled, spi)
+    rom, symbols, used = assemble((ROOT / "src/atom.asm").read_text(), oled, spi, args.profile == "desktop")
     stem = "atom-" + args.profile if oled else "atom"
     symfile = "symbols-" + args.profile + ".json" if oled else "symbols.json"
     args.out.mkdir(parents=True, exist_ok=True)
