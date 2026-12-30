@@ -10,7 +10,7 @@ from py65.utils.addressing import AddressParser
 ROOT = Path(__file__).resolve().parents[1]
 BASE, TOP = 0xFE00, 0x10000
 BRANCHES = {"BCC", "BCS", "BEQ", "BMI", "BNE", "BPL", "BRA", "BVC", "BVS"}
-PROFILES = ["console", "oled", "oled-spi", "desktop", "apps"]
+PROFILES = ["console", "oled", "oled-spi", "desktop", "apps", "lowpower"]
 
 
 def clean(raw):
@@ -18,14 +18,15 @@ def clean(raw):
     return re.sub(r"'(.)'", lambda m: f"${ord(m[1]):02x}", raw).split(";")[0].strip()
 
 
-def preprocess(source, oled=False, spi=False, desktop=False):
-    """Compile-time OLED/SPI/DESKTOP flags and local source includes, never guest code."""
+def preprocess(source, oled=False, spi=False, desktop=False, power=False):
+    """Compile-time OLED/SPI/DESKTOP/POWER flags and local source includes, never guest code."""
     stack = []
     active = True
     for raw in source.splitlines():
         line = raw.split(";")[0].strip()
-        if line in (".if OLED", ".if SPI", ".if DESKTOP"):
-            enabled = {".if OLED": oled, ".if SPI": spi, ".if DESKTOP": desktop}[line]
+        flags = {".if OLED": oled, ".if SPI": spi, ".if DESKTOP": desktop, ".if POWER": power}
+        if line in flags:
+            enabled = flags[line]
             stack.append((active, enabled, False))
             active = active and enabled
         elif line == ".else":
@@ -38,7 +39,8 @@ def preprocess(source, oled=False, spi=False, desktop=False):
             active, _, _ = stack.pop()
         elif active:
             if match := re.fullmatch(r'\.include "([a-z0-9_]+\.asm)"', line):
-                yield from preprocess((ROOT / "src" / match[1]).read_text(), oled, spi, desktop)
+                yield from preprocess((ROOT / "src" / match[1]).read_text(), oled, spi, desktop,
+                                      power)
             else:
                 yield raw
     if stack:
@@ -121,14 +123,14 @@ def link(source, base, top, symbols, forward="$ffff"):
     return bytes(code), symbols, used
 
 
-def assemble(source, oled=False, spi=False, desktop=False, base=None):
+def assemble(source, oled=False, spi=False, desktop=False, base=None, power=False):
     if desktop and (not oled or spi):
         raise ValueError("desktop requires parallel OLED")
     if spi and not oled:
         raise ValueError("SPI requires OLED")
     if base is None:
         base = (0xF800 if spi or desktop else 0xFC00) if oled else BASE
-    code, symbols, used = link(preprocess(source, oled, spi, desktop),
+    code, symbols, used = link(preprocess(source, oled, spi, desktop, power),
                                base, TOP, {"ROM_BASE": base})
     # The fixed tail is the ABI jump table, if any, and the hardware vectors.
     tail = symbols.get("ABI", 0xFFFA)
@@ -142,8 +144,9 @@ def assemble(source, oled=False, spi=False, desktop=False, base=None):
 def assemble_profile(profile):
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile}")
-    if profile == "apps":
-        return assemble((ROOT / "src/apps.asm").read_text(), oled=True, base=0xF800)
+    if profile in ("apps", "lowpower"):
+        return assemble((ROOT / "src/apps.asm").read_text(), oled=True, base=0xF800,
+                        power=profile == "lowpower")
     return assemble((ROOT / "src/atom.asm").read_text(), profile != "console",
                     profile == "oled-spi", profile == "desktop")
 

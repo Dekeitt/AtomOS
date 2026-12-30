@@ -9,9 +9,10 @@ from build import PROFILES, ROOT, assemble_profile, clean, preprocess
 
 def sizes(profile):
     rom, symbols, _ = assemble_profile(profile)
-    name = "apps.asm" if profile == "apps" else "atom.asm"
+    name = "apps.asm" if profile in ("apps", "lowpower") else "atom.asm"
     source = list(map(clean, preprocess((ROOT / "src" / name).read_text(), profile != "console",
-                                        profile == "oled-spi", profile == "desktop")))
+                                        profile == "oled-spi", profile == "desktop",
+                                        profile == "lowpower")))
     source = [line for line in source if line]
     starts = {"reset"}
     for line, following in zip(source, source[1:] + [""]):

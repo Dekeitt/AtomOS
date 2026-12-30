@@ -12,6 +12,7 @@ from keyboard import Matrix
 RAM_SIZE = 512
 NV_SIZE = 128
 APPS_NV_SIZE = 1024  # H05: eight records, two copies of 64 B each
+SETTLED = 20_000      # cycles; a debounce shot is shorter, an idle shot longer
 
 
 class PowerLoss(Exception):
@@ -43,6 +44,7 @@ class Board:
         self.writes = []
         self.ram_writes = set()
         self.cut_after = cut_after
+        self.stuck = set()  # NVRAM offsets that silently ignore writes
 
     @property
     def irq(self):
@@ -91,7 +93,8 @@ class Board:
         elif 0x8000 <= address < 0x8000+len(self.nvram):
             if self.cut_after == 0:
                 raise PowerLoss()
-            self.nvram[address-0x8000] = value
+            if address - 0x8000 not in self.stuck:
+                self.nvram[address-0x8000] = value
             self.writes.append((address, value))
             if self.cut_after == len(self.writes):
                 raise PowerLoss()
@@ -108,10 +111,12 @@ class Machine:
         self.sleep_cycles = 0
         self.release_at = None  # when the switches held now will open
 
-    def advance(self, budget):
+    def advance(self, budget, until=None):
         """Execute up to `budget` instructions, continuing where it stopped.
 
-        True: the CPU sleeps in WAI and no modeled event will wake it.
+        True: the CPU sleeps in WAI and needs a key, or slept until the clock
+        reached `until`. A far timer, which only counts idle time, does not
+        delay the answer: `rest` lets that time pass.
         False: only the budget ended; CPU, contacts, timer and clock are kept.
         """
         board, cpu = self.board, self.cpu
@@ -126,9 +131,18 @@ class Machine:
                     pending = [event for event in
                                (self.release_at, board.keyboard.deadline if board.keyboard else None)
                                if event is not None]
-                    if not pending:
+                    next_event = min(pending, default=None)
+                    if until is None:
+                        if next_event is None or (self.release_at is None and
+                                                  next_event - self.elapsed_cycles > SETTLED):
+                            return True
+                    elif next_event is None or next_event > until:
+                        if until > self.elapsed_cycles:
+                            self.sleep_cycles += until - self.elapsed_cycles
+                            self.elapsed_cycles = until
+                            if board.keyboard:
+                                board.keyboard.advance(until)
                         return True
-                    next_event = min(pending)
                     slept = next_event - self.elapsed_cycles
                     if slept < 0:
                         raise RuntimeError("event scheduled in the past")
@@ -165,6 +179,11 @@ class Machine:
         if not self.advance(limit):
             raise InstructionLimit(f"instruction limit exceeded ({limit})")
         return bytes(board.tx[before:])
+
+    def rest(self, cycles, limit=400000):
+        """Let time pass without touching anything; idle timers do their work."""
+        if not self.advance(limit, self.elapsed_cycles + cycles):
+            raise InstructionLimit(f"instruction limit exceeded ({limit})")
 
     def hold(self, contacts, hold_cycles=15000):
         """Close switch(es) now, awake or asleep, and open them later."""

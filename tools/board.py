@@ -68,7 +68,7 @@ OUTPUTS = {"U1": ["RWB"] + [f"A{i}" for i in range(16)], "U5": ["1Y0", "1Y1", "1
            "U9": ["IRQB"] + [f"PA{i}" for i in range(8)], "U10": ["IRQ#", "TXD"],
            "U11": ["RST#"], "U12": ["RST#"], "X1": ["OUT"]}
 NETS = {ref: dict(pin.split(":") for pin in pins.split()) for ref, (_, pins) in PARTS.items()}
-BANKS = ("console", "desktop", "apps")         # 2 KiB each; the fourth is blank
+BANKS = ("console", "desktop", "apps", "lowpower")  # 2 KiB each
 
 
 def nand(*inputs):
@@ -197,7 +197,7 @@ def wired_machine(flash, profile, nvram):
 def flash_image(roms):
     """Bank n holds BANKS[n]; a short ROM is repeated so its vectors line up."""
     banks = [roms[name] * (2048 // len(roms[name])) for name in BANKS]
-    return b"".join(banks).ljust(8192, b"\xff")
+    return b"".join(banks)
 
 
 def timing(quarter=250.0):

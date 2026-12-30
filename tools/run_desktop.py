@@ -11,6 +11,7 @@ from record import expand
 ROOT = Path(__file__).resolve().parents[1]
 SLICE = 20_000                 # instructions between two looks at the host
 TOTAL = 50_000_000             # headless: per key; the ROM's own bound is below
+FRAME = 20_000                 # idle cycles per look: 20 ms at the board's 1 MHz
 BUSY_HOLD = 1_000_000          # cycles; a running program looks every 256 steps
 
 
@@ -38,6 +39,13 @@ class Session:
             m.hold([self.keys.popleft()], 15000 if m.cpu.waiting else BUSY_HOLD)
         try:
             return m.advance(budget) and not self.keys
+        finally:
+            self.persist()
+
+    def rest(self, cycles):
+        """Idle time also counts: the low-power profile saves and goes dark."""
+        try:
+            self.machine.rest(cycles)
         finally:
             self.persist()
 
@@ -71,10 +79,12 @@ def show(session, window=None):
     def tick():
         nonlocal drawn
         idle = session.step()
-        writes = len(session.machine.board.oled.data_writes)
-        if writes != drawn:
-            drawn = writes
-            image = session.machine.board.oled.png(scale=4)
+        if idle:
+            session.rest(FRAME)
+        oled = session.machine.board.oled
+        if (len(oled.data_writes), oled.lit) != drawn:
+            drawn = len(oled.data_writes), oled.lit
+            image = oled.png(scale=4)
             display.image = tk.PhotoImage(data=base64.b64encode(image))
             display.configure(image=display.image)
         # Always through the event loop, so typing and closing work while busy.
@@ -98,6 +108,9 @@ def show(session, window=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apps", action="store_true", help="H05 profile: eight records")
+    parser.add_argument("--low-power", action="store_true", help="H07 profile: H05 that goes dark")
+    parser.add_argument("--idle", type=float, default=0, metavar="S",
+                        help="headless: seconds at 1 MHz without keys at the end")
     parser.add_argument("--rom", type=Path)
     parser.add_argument("--nvram", type=Path)
     parser.add_argument("--keys", help="headless key sequence (ASCII; LF is Enter); "
@@ -106,9 +119,10 @@ def main():
                         help="headless: instructions allowed per key (default %(default)s)")
     parser.add_argument("--screen", type=Path, help="write final GDDRAM PNG")
     args = parser.parse_args()
-    profile = "apps" if args.apps else "desktop"
+    profile = "lowpower" if args.low_power else "apps" if args.apps else "desktop"
+    apps = profile != "desktop"
     rom = args.rom or ROOT / f"build/atom-{profile}.rom"
-    session = Session(rom.read_bytes(), args.nvram or ROOT / f"build/{profile}-nvram.bin", args.apps)
+    session = Session(rom.read_bytes(), args.nvram or ROOT / f"build/{profile}-nvram.bin", apps)
     failure = None
     if args.keys is None:
         show(session)
@@ -118,6 +132,7 @@ def main():
             for key in args.keys.encode("ascii"):
                 session.type(bytes([key]))
                 session.settle(args.limit)
+            session.rest(int(args.idle * 1_000_000))
         except InstructionLimit as error:
             failure = f"run_desktop.py: {error}; the program did not end (see --limit)"
     if args.screen:

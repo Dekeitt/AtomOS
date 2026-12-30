@@ -44,6 +44,8 @@ def keys(m, data):
 
 
 class AppsTests(unittest.TestCase):
+    PAGE_ZERO_TOP = 0x6F
+
     def boot(self, nvram=None, cut_after=None):
         m = Machine(ROM, nvram, cut_after, desktop=True, nv_size=APPS_NV_SIZE)
         self.assertEqual(m.run(), b"")
@@ -78,6 +80,9 @@ class AppsTests(unittest.TestCase):
         m.run(release_at=m.elapsed_cycles + 15000, limit=limit)
         self.assert_idle(m)
         return m
+
+    def let_idle(self, m):
+        m.idle(10000)
 
     # ---- image, budgets and compatibility ----
     def test_budget_vectors_and_earlier_images(self):
@@ -196,6 +201,19 @@ class AppsTests(unittest.TestCase):
                             r = self.boot(m.board.nvram)
                             keys(r, b"E")
                             self.assertEqual(self.note(r), new if done else old if saves else b"")
+
+    def test_power_loss_in_later_saves_of_the_same_session(self):
+        m = self.boot()
+        keys(m, b"1A\r")
+        for old, new in ((b"A", b"AB"), (b"AB", b"ABC"), (b"ABC", b"ABCD")):
+            keys(m, new[-1:])
+            for cut in range(len(new) + 5):
+                r = copy.deepcopy(m)
+                r.board.cut_after = len(r.board.writes) + cut if cut else 0
+                with self.assertRaises(PowerLoss):
+                    keys(r, b"\r")
+                self.assertEqual(self.note(self.boot(r.board.nvram)), old)
+            keys(m, b"\r")
 
     def test_generation_wrap_matches_host_tool(self):
         m = self.boot()
@@ -485,10 +503,10 @@ class AppsTests(unittest.TestCase):
         keys(m, b"1\x7f1" + b"[" * 59 + b"\x1b2\r\x1bB2\r\x1b3FF*FF=\x1b")
         page0 = [a for a in m.board.ram_writes if a < 0x100]
         stack = [a for a in m.board.ram_writes if a >= 0x100]
-        self.assertLessEqual(max(page0), 0x6F)
+        self.assertLessEqual(max(page0), self.PAGE_ZERO_TOP)
         self.assertGreaterEqual(min(stack), 0x1B0)     # 59 open loops
         before = m.instructions, bytes(m.board.oled.vram)
-        m.idle(10000)
+        self.let_idle(m)
         self.assertEqual(before, (m.instructions, bytes(m.board.oled.vram)))
 
 

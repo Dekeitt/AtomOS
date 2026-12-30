@@ -13,7 +13,7 @@ que se graba.
 
 | | Montaje de 5 V | Montaje de 3,3 V |
 |---|---|---|
-| Para qué | H01: consola serie, primer arranque | H04 y H05: pantalla y teclado |
+| Para qué | H01: consola serie, primer arranque | H04, H05 y H07: pantalla y teclado |
 | Flash (U4) | SST39SF010A | SST39VF010 |
 | Entrada y salida | MC6850 (U10) | W65C22 (U9) y OLED (DS1) |
 | Oscilador (X1) | 2 MHz → CPU a 500 kHz | 4 MHz → CPU a 1 MHz |
@@ -128,8 +128,9 @@ Se graba desde la dirección 0 con un programador externo. JP1 y JP2 eligen perf
 | — | — | H01 consola |
 | Puesto | — | H04 escritorio |
 | — | Puesto | H05 aplicaciones |
+| Puesto | Puesto | [H07 bajo consumo](power.md) |
 
-La F-RAM se conserva al cambiar: H04 y H05 leen la nota A de H01.
+La F-RAM se conserva al cambiar: H04, H05 y H07 leen la nota A de H01.
 
 ## Puesta en marcha
 
@@ -170,21 +171,22 @@ hash de la ROM y datos crudos.
 | Medida | Cómo |
 |---|---|
 | Reposo | Esperando tecla, 60 s, cada raíl por separado |
+| Apagado automático | Lo mismo con H07 a partir de 40 s sin teclas. La diferencia con H05 es el ahorro |
 | Actividad | Con `1[1]`, que mantiene la CPU ocupada 6,3 s |
 | Latencia | De soltar la tecla (CA1 sube) a la última escritura de la OLED; el emulador da 10,5 ms, 10 de ellos de antirrebote |
 | Frecuencia máxima | Subir X1 hasta que falle el paso 8; anotar el último valor bueno |
 | Arranque | De la subida de RES# a la última escritura de la OLED |
 
-**La pantalla dominará el consumo:** su hoja da 17–23 mA típicos por VBAT, y el
-firmware nunca la apaga. Dormir la CPU con WAI ahorrará poco mientras siga
-encendida; si el reposo importa, lo rentable es apagarla. Además, el reloj no se
-para durante WAI.
+**La pantalla dominará el consumo:** su hoja da 17–23 mA típicos por VBAT. H04 y
+H05 nunca la apagan; [H07](power.md) sí, tras 33,6 s sin teclas. El reloj no se
+para durante WAI, así que con la pantalla apagada el oscilador pasará a ser
+probablemente el mayor gasto.
 
 ## Qué comprueba `tests/test_board.py`
 
 Que cada chip tiene todos sus pines y cada red dos extremos y un solo emisor; las
 65.536 direcciones en ambos montajes; un ciclo limpio de F-RAM por acceso; los
-tamaños físicos de 512 B, 1 KiB y 2 KiB; que H01, H04 y H05 arrancan, editan y
+tamaños físicos de 512 B, 1 KiB y 2 KiB; que H01, H04, H05 y H07 arrancan, editan y
 guardan por el cableado con los mismos píxeles y ciclos que en el emulador; y los
 márgenes de la tabla. **No comprueba** ruido, trazado, consumo ni nada analógico.
 

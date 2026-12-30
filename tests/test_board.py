@@ -83,6 +83,7 @@ class BoardTests(unittest.TestCase):
 
     def test_roms_boot_through_the_netlist(self):
         sessions = {"desktop": (NV_SIZE, b"1A7=\r\x1b2\r\x1b3F*02="), "apps": (APPS_NV_SIZE, b"B15[.-]\r\x1b2\r\x1b3F/3=")}
+        sessions["lowpower"] = sessions["apps"]
         for profile, (size, typed) in sessions.items():
             wired = board.wired_machine(FLASH, profile, b"\xff" * size)
             plain = Machine(ROMS[profile], desktop=True, nv_size=size)
@@ -90,6 +91,8 @@ class BoardTests(unittest.TestCase):
                 m.run()
                 for key in typed:
                     m.press([contact(bytes([key]))])
+                m.rest(34_000_000)
+                self.assertEqual(m.board.oled.lit, profile != "lowpower")
             with self.subTest(profile=profile):
                 self.assertEqual(wired.board.oled.vram, plain.board.oled.vram)
                 self.assertEqual(wired.board.nvram, plain.board.nvram)

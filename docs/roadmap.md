@@ -12,7 +12,21 @@ categoría sólo para bajar la cifra.
 | H03 pantalla | **1 KiB paralelo / 2 KiB SPI (verificado localmente)** | Driver monocromo directo, fuente propia, navegación visible y métricas de VRAM/SRAM; entrada todavía por UART |
 | H04 Desktop | **2 KiB (verificado localmente)** | Teclado matricial lógico sin UART, navegación por aplicaciones, editor persistente, calculadora, ejecución de programas; placa pendiente |
 | H05 aplicaciones | **2 KiB (verificado localmente)**; NVRAM 1 KiB | [Ocho notas, intérprete con control de flujo, programas nativos, ABI v1 y comparación con código nativo](apps.md) |
+| H07 bajo consumo | **2 KiB (verificado localmente)**, 9 B libres | [Pantalla que se apaga, guardado automático y escrituras comprobadas](power.md); corriente pendiente de la placa |
 | H06 récord | No predeterminado. [Tamaños comparados](comparison.md): **sin récord demostrable**; faltan consumo, latencia y revisión externa | Comparación con sistemas equivalentes, placa reproducible y prueba externa |
+
+## Siguientes fases
+
+| Fase | Hitos | Estado |
+|---|---|---|
+| 1. Estabilización del escritorio | H04, H05 | Prácticamente completa en emulación. Límite: 2 KiB |
+| 2. Ultra Low Power | H07 | Suspensión de pantalla y recuperación de errores hechas en emulación. Falta decidir con medidas reales: oscilador y contraste |
+| 3. Primer prototipo físico | H02, H03 | Diseño comprobado por programa. Falta esquemático definitivo, montaje, arranque, consumo y persistencia |
+| 4. Candidatura al récord | H06 | Tamaños comparados. Falta medir, metodología completa y validación independiente |
+
+La fase 4 depende de la 3. El récord de tamaño como consola o como entorno
+programable **ya está descartado** ([comparación](comparison.md)); la candidatura
+tendría que ser la de escritorio, con su contrato funcional fijado antes.
 
 Los presupuestos son hipótesis para gestionar el diseño, no promesas.
 No copiar binarios ni código de NanoOS o dekeOS. Para H02, diseñar la
@@ -39,4 +53,4 @@ H03, H04 y H05 adelantados en emulación sin declarar superado H02. Prioridad
 siguiente: construir y verificar la placa real [ya diseñada](board.md), incluidos
 OLED y teclado.
 Sin ella no hay consumo, latencia ni persistencia física que comparar en H06.
-H05 no necesitó ampliar la ROM; quedan 76 B libres.
+Ni H05 ni H07 necesitaron ampliar la ROM; quedan 76 y 9 B libres.
