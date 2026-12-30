@@ -241,6 +241,6 @@ más de 20.000, y ahorra bytes.
 
 ## Pruebas
 
-47 nuevas, 76 en total. Las del sistema se ejecutan contra el código máquina. El texto en pantalla se
+47 nuevas. Las del sistema se ejecutan contra el código máquina. El texto en pantalla se
 comprueba leyendo los píxeles de la GDDRAM. El visor se prueba con el comando documentado, con programas que no
 terminan y, si hay pantalla, con una ventana Tk real. `make test`.

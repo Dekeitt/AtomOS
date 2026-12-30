@@ -8,7 +8,7 @@ categoría sólo para bajar la cifra.
 | Hito | Presupuesto propuesto (ROM total) | Criterio de aceptación |
 |---|---:|---|
 | H01 serie | 512 B (verificado localmente) | Reset, editor, lectura/guardado, intérprete lineal y pruebas de cortes |
-| H02 placa | 512 B si cabe; si no, 1 KiB (pendiente de hardware) | Arranque en W65C02 real, RX/WAI/TX, NVRAM físicamente probada, medidor de corriente |
+| H02 placa | 512 B si cabe; si no, 1 KiB. [Diseño en papel](board.md) comprobado por programa; **sin construir** | Arranque en W65C02 real, RX/WAI/TX, NVRAM físicamente probada, medidor de corriente |
 | H03 pantalla | **1 KiB paralelo / 2 KiB SPI (verificado localmente)** | Driver monocromo directo, fuente propia, navegación visible y métricas de VRAM/SRAM; entrada todavía por UART |
 | H04 Desktop | **2 KiB (verificado localmente)** | Teclado matricial lógico sin UART, navegación por aplicaciones, editor persistente, calculadora, ejecución de programas; placa pendiente |
 | H05 aplicaciones | **2 KiB (verificado localmente)**; NVRAM 1 KiB | [Ocho notas, intérprete con control de flujo, programas nativos, ABI v1 y comparación con código nativo](apps.md) |
@@ -36,6 +36,7 @@ escritorio comparar sólo con entornos que cumplan el mismo contrato
 funcional, informando si dependen de firmware o memoria externa.
 
 H03, H04 y H05 adelantados en emulación sin declarar superado H02. Prioridad
-siguiente: construir y verificar la placa real, incluidos OLED y teclado.
+siguiente: construir y verificar la placa real [ya diseñada](board.md), incluidos
+OLED y teclado.
 Sin ella no hay consumo, latencia ni persistencia física que comparar en H06.
 H05 no necesitó ampliar la ROM; quedan 76 B libres.

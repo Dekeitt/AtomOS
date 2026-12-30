@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: xvfb-run -a make build oled oled-spi desktop apps test bench demo demo-desktop demo-apps sizemap PYTHON=python
+      - run: xvfb-run -a make build oled oled-spi desktop apps test bench demo demo-desktop demo-apps sizemap board flash PYTHON=python
       - uses: actions/upload-artifact@v4
         with:
           name: atom-w65c02
