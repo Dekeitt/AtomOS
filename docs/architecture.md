@@ -94,7 +94,9 @@ no detecta todas las corrupciones. H02 debe evaluar CRC-8 y energía de
 reserva en hardware real, medir ambos y no afirmar atomicidad física
 sin pruebas.
 
-## Diseño gráfico: la siguiente reducción estructural
+## Diseño gráfico: decisión inicial
+
+La implementación H03 posterior se documenta en [ADR 0002](oled.md).
 
 No introducir VirtIO, framebuffer de 32 bits ni un compositor general.
 Primera pantalla candidata: controlador monocromo con su propia RAM de

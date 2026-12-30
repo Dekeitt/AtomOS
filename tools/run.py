@@ -14,9 +14,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, default=ROOT / "build/atom.rom")
     parser.add_argument("--nvram", type=Path, default=ROOT / "build/nvram.bin")
+    parser.add_argument("--screen", type=Path, help="save OLED capture to PNG on exit")
     args = parser.parse_args()
     machine = Machine(args.rom.read_bytes(),
                       args.nvram.read_bytes() if args.nvram.exists() else None)
+    if args.screen and machine.board.oled is None:
+        parser.error("--screen requires an OLED ROM")
     inp = sys.stdin.buffer
     out = sys.stdout.buffer
     fd = inp.fileno()
@@ -37,6 +40,9 @@ def main():
             termios.tcsetattr(fd, termios.TCSADRAIN, previous)
         args.nvram.parent.mkdir(parents=True, exist_ok=True)
         args.nvram.write_bytes(machine.board.nvram)
+        if args.screen:
+            args.screen.parent.mkdir(parents=True, exist_ok=True)
+            args.screen.write_bytes(machine.board.oled.png(scale=4))
 
 
 if __name__ == "__main__":

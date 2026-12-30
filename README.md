@@ -7,7 +7,45 @@ Heredero de la filosofía de [NanoOS](https://github.com/Dekeitt/nano-os) y
 minimizar ROM, RAM, instrucciones, dispositivos y consumo **sin ocultar el
 coste de las funciones en firmware externo**.
 
-## Hito 01 — ROM de 512 bytes
+## Hito 03 — primera interfaz en **1 KiB de ROM**
+
+El perfil visual dibuja directamente en un controlador SSD1306 de
+128 × 64, sin framebuffer en la SRAM de la CPU. El perfil serie H01
+conserva su SHA-256 exactamente. H02 (placa física) sigue pendiente;
+H03 se adelantó como implementación en emulación.
+
+![Captura real de la GDDRAM del perfil OLED, ampliada 4x](docs/captures/atom-oled.png)
+
+Captura generada por el código máquina de AtomOS: se editó y guardó
+el programa `9+.0-.7.+.`, que imprime `0AFF0708`. No es una maqueta
+ni un renderizado de texto en el anfitrión; los píxeles salen de las
+escrituras del invitado en GDDRAM.
+
+| Perfil | ROM completa | Bytes usados | SRAM | VRAM de pantalla |
+|---|---:|---:|---:|---:|
+| Serie (H01) | 512 B | 498 B | 512 B | 0 B |
+| OLED paralelo | **1.024 B** | 1.012 B | 512 B | 1.024 B |
+| OLED SPI | 2.048 B | 1.077 B | 512 B | 1.024 B |
+
+Los dos perfiles OLED muestran nota, menú e intérprete, y conservan la
+consola serie para entrada y salida. Cada edición o borrado de un carácter
+escribe exactamente 4 bytes de GDDRAM. Los 20 tests locales incluyen
+equivalencia de píxeles entre ambos buses y el binario H01 inalterado.
+
+```sh
+make oled oled-spi test demo
+printf 'e9+.0-.7.+.\nxs' | python3 tools/run.py --rom build/atom-oled.rom --nvram build/oled.bin --screen build/oled.png
+```
+
+`build/oled.png` es la captura de la sesión a su salida; `make demo`
+también genera `build/atom-screen.png` y la comparación reproducible.
+Usar `--rom build/atom-oled-spi.rom` para el perfil SPI. En el modelo
+actual la entrada sigue llegando por UART, no por teclado autónomo.
+No hay compositor, ventanas solapadas o multitarea.
+
+[Arquitectura de pantalla y bus A/B](docs/oled.md).
+
+## Hito 01 — ROM de 512 bytes (perfil serie intacto)
 
 | Medición | Resultado en el modelo W65C02 |
 |---|---:|
@@ -26,7 +64,7 @@ No requiere BIOS, cargador, intérprete externo ni sistema operativo invitado.
 El código máquina se ejecuta en el lugar desde ROM. La CPU es emulada por
 py65; **no se ha probado aún en silicio real**. Los tiempos no son medidas de
 hardware y no incluyen transmisión UART, reset eléctrico ni espera de
-periféricos. La terminal serie es externa; no hay escritorio gráfico todavía.
+periféricos. La terminal serie es externa; H01 no tiene gráficos. El perfil OLED separado sí tiene una interfaz visual básica.
 
 ### Qué hace
 
@@ -94,7 +132,8 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 
 ## Documentación
 
-- [Arquitectura y mapa de memoria](docs/architecture.md)
+- [Arquitectura y mapa de memoria (H01)](docs/architecture.md)
+- [Interfaz OLED, medidas y contrato de placa (H03)](docs/oled.md)
 - [Benchmark reproducible y límites](docs/measurements.md)
 - [Hoja de ruta y criterios del récord](docs/roadmap.md)
 - [Código nativo](src/atom.asm)
@@ -105,6 +144,6 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 No afirmamos que AtomOS ya sea el sistema operativo más pequeño del mundo:
 existen monitores, Forths y sistemas de sector de arranque aún menores o con
 funciones diferentes. H01 es una base para medir y evolucionar, no todavía
-un escritorio completo. Sin aislamiento, sistema de archivos general ni
-controlador gráfico. El objetivo de escritorio de 4 KiB es una hipótesis
+un escritorio completo. Sin aislamiento ni sistema de archivos general. El perfil H03 tiene
+un controlador gráfico mínimo, sin escritorio completo. El objetivo de escritorio de 4 KiB es una hipótesis
 de trabajo, no una medición. La licencia queda pendiente de elección.

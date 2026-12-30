@@ -13,7 +13,21 @@ COUNT = $06
 ACC = $07
 NOTE = $08
 
-.org $fe00
+.if OLED
+OUTPOS = $44
+GLYPH = $45
+.if SPI
+VIA = $6000
+DDRB = $6002
+MODE = $47
+SHIFT = $48
+.else
+OLED_CMD = $6000
+OLED_DATA = $6001
+.endif
+.endif
+
+.org ROM_BASE
 reset:
     sei
     cld
@@ -30,6 +44,9 @@ reset:
     stz PTR
     lda #$80
     sta PTR+1
+.if OLED
+    jsr oled_init
+.endif
     jsr valid
     bcc second
     jsr restore
@@ -37,18 +54,22 @@ second:
     lda #$40
     sta PTR
     jsr valid
-    bcc prompt
+    bcc ready
     lda ACTIVE
     bmi use_second
     ldy #$01
     lda (PTR),y
     sec
     sbc GEN
-    beq prompt
-    bmi prompt
+    beq ready
+    bmi ready
 use_second:
     jsr restore
 
+ready:
+.if OLED
+    jsr oled_restore
+.endif
 prompt:
     jsr newline
     lda #$3e
@@ -59,9 +80,19 @@ prompt:
     cmp #$72
     beq read
     cmp #$73
+.if OLED
+    bne not_save
+    jmp save_cmd
+not_save:
+    cmp #$78
+    bne not_exec
+    jmp execute_cmd
+not_exec:
+.else
     beq save_cmd
     cmp #$78
     beq execute_cmd
+.endif
     cmp #$3f
     bne prompt
     ldx #$00
@@ -77,6 +108,9 @@ help:
 edit:
     jsr newline
     stz LEN
+.if OLED
+    jsr oled_edit
+.endif
 edit_next:
     jsr getc
     cmp #$0d
@@ -95,11 +129,19 @@ edit_next:
     sta NOTE,x
     inc LEN
     jsr putc
+.if OLED
+    jsr oled_note_cell
+.endif
     bra edit_next
 erase:
     lda LEN
     beq edit_next
     dec LEN
+.if OLED
+    ldx LEN
+    lda #$20
+    jsr oled_note_cell
+.endif
     lda #$08
     jsr putc
     lda #$20
@@ -122,11 +164,18 @@ read_byte:
     bra read_next
 save_cmd:
     jsr save
+.if OLED
+    lda #$2b
+    jsr oled_indicator
+.endif
     lda #$2b
     jsr putc
     jmp prompt
 execute_cmd:
     jsr newline
+.if OLED
+    jsr oled_run
+.endif
     jsr execute
     jmp prompt
 
@@ -275,7 +324,11 @@ exec_hex:
     bra exec_step
 exec_char:
     lda ACC
+.if OLED
+    jsr oled_output
+.else
     jsr putc
+.endif
     bra exec_step
 exec_done:
     rts
@@ -285,7 +338,11 @@ nibble:
     adc #$06
 digit:
     adc #$30
+.if OLED
+    jmp oled_output
+.else
     jmp putc
+.endif
 
 ; Receive IRQ wakes WAI with I=1; no context save, no periodic tick.
 getc:
@@ -312,6 +369,9 @@ newline:
     jsr putc
     lda #$0a
     jmp putc
+.if OLED
+.include "oled.asm"
+.endif
 body_end:
 .org $fffa
     .word reset,reset,reset

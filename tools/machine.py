@@ -1,14 +1,14 @@
-"""Strict H01 board model; py65 executes every guest instruction.
+"""Strict console/OLED board model; py65 executes every guest instruction.
 
 The model is logical, not electrical or cycle-accurate: input is queued on
 the host, TX is always ready, NVRAM writes are atomic and immediately durable.
 """
 from collections import deque
 from py65.devices.mpu65c02 import MPU
+from oled import OLED
 
 RAM_SIZE = 512
 NV_SIZE = 128
-ROM_BASE = 0xFE00
 
 
 class PowerLoss(Exception):
@@ -17,8 +17,11 @@ class PowerLoss(Exception):
 
 class Board:
     def __init__(self, rom, nvram=None, cut_after=None):
-        if len(rom) != 512:
-            raise ValueError("expected 512-byte ROM")
+        if len(rom) not in (512, 1024, 2048):
+            raise ValueError("expected 512-byte console, 1024-byte parallel OLED or 2048-byte SPI OLED ROM")
+        self.rom_base = 0x10000 - len(rom)
+        self.oled = OLED() if len(rom) != 512 else None
+        self.spi = len(rom) == 2048
         self.rom = rom
         self.ram = bytearray([0xCC] * RAM_SIZE)  # intentionally dirty on boot
         self.nvram = bytearray([0xFF] * NV_SIZE if nvram is None else nvram)
@@ -46,8 +49,8 @@ class Board:
             return self.rx.popleft()
         if 0x8000 <= address < 0x8000+NV_SIZE:
             return self.nvram[address-0x8000]
-        if ROM_BASE <= address <= 0xFFFF:
-            return self.rom[address-ROM_BASE]
+        if self.rom_base <= address <= 0xFFFF:
+            return self.rom[address-self.rom_base]
         raise RuntimeError(f"unmapped read: {address:#06x}")
 
     def __setitem__(self, address, value):
@@ -59,6 +62,12 @@ class Board:
             self.control = value
         elif address == 0x4001:
             self.tx.append(value)
+        elif self.oled is not None and self.spi and address == 0x6000:
+            self.oled.write_port(value)
+        elif self.oled is not None and self.spi and address == 0x6002:
+            self.oled.write_ddr(value)
+        elif self.oled is not None and not self.spi and address in (0x6000, 0x6001):
+            self.oled.write_parallel(value, address == 0x6001)
         elif 0x8000 <= address < 0x8000+NV_SIZE:
             if self.cut_after == 0:
                 raise PowerLoss()
@@ -76,9 +85,11 @@ class Machine:
         self.cpu = MPU(memory=self.board, pc=None)
         self.instructions = 0
 
-    def run(self, data=b"", limit=100000):
+    def run(self, data=b"", limit=None):
         """Return new UART output once the CPU enters WAI with no pending RX."""
         board, cpu = self.board, self.cpu
+        if limit is None:
+            limit = 400000 if board.oled is not None else 100000
         board.rx.extend(data)
         before = len(board.tx)
         for _ in range(limit):

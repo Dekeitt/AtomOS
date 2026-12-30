@@ -8,9 +8,9 @@ categoría sólo para bajar la cifra.
 | Hito | Presupuesto propuesto (ROM total) | Criterio de aceptación |
 |---|---:|---|
 | H01 serie | 512 B (verificado localmente) | Reset, editor, lectura/guardado, intérprete lineal y pruebas de cortes |
-| H02 placa | 512 B si cabe; si no, 1 KiB | Arranque en W65C02 real, RX/WAI/TX, NVRAM físicamente probada, medidor de corriente |
-| H03 pantalla | ≤ 2 KiB | Driver monocromo directo, fuente propia, navegación visible; medir VRAM y SRAM |
-| H04 Desktop | ≤ 4 KiB | Entrada física, editor persistente, calculadora, ejecución de programas independientes del idioma de la UI; sin ordenador anfitrión |
+| H02 placa | 512 B si cabe; si no, 1 KiB (pendiente de hardware) | Arranque en W65C02 real, RX/WAI/TX, NVRAM físicamente probada, medidor de corriente |
+| H03 pantalla | **1 KiB paralelo / 2 KiB SPI (verificado localmente)** | Driver monocromo directo, fuente propia, navegación visible y métricas de VRAM/SRAM; entrada todavía por UART |
+| H04 Desktop | ≤ 4 KiB | Teclado físico autónomo, navegación por aplicaciones, editor persistente, calculadora, ejecución de programas; sin ordenador anfitrión |
 | H05 aplicaciones | ≤ 8 KiB | Varias notas/apps, formato y ABI documentados, benchmark de VM vs código nativo |
 | H06 récord | No predeterminado | Comparación con sistemas equivalentes, placa reproducible y prueba externa |
 
@@ -34,3 +34,8 @@ directamente con dekeOS (escritorio y aplicaciones) ni con NanoOS
 y sistemas basados en Forth antes de afirmar un récord de consola. Para
 escritorio comparar sólo con entornos que cumplan el mismo contrato
 funcional, informando si dependen de firmware o memoria externa.
+
+H03 adelantado en emulación sin declarar superado H02. Prioridad siguiente:
+definir placa real con bus paralelo y alternativa W65C22 SPI; resolver
+entrada de teclado autónoma, control de flujo UART, operaciones de
+calculadora y navegación por vistas antes de un compositor.
