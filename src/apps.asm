@@ -47,11 +47,8 @@ display_init:
     inx
     cpx #$19
     bne display_init
-    ldy #$07
-display_clear:
+    ldy #$02               ; the only page not drawn below; display still off
     jsr clear_page
-    dey
-    bpl display_clear
     lda #$00
     jsr load
 
@@ -137,6 +134,8 @@ select:
     jsr save
 select_clean:
     pla
+    cmp CUR
+    beq select_end
 load:
     sta CUR
     lsr a
@@ -145,7 +144,7 @@ load:
     lda #$00
     ror a
     ora #$40
-    sta PTR                ; second copy first: on equal generations A wins
+    sta PTR                ; second copy first, so that the first one can win
     sta ACTIVE
     stz REC
     stz GEN
@@ -156,10 +155,11 @@ load_copy:
     lda REC
     beq load_take          ; nothing better yet
     ldy #$01
-    lda (PTR),y
+    lda GEN                ; second copy wins only if 1..127 ahead, as in H01
     sec
-    sbc GEN
-    bmi load_next
+    sbc (PTR),y
+    beq load_take
+    bpl load_next
 load_take:
     lda PTR
     sta ACTIVE
@@ -216,6 +216,7 @@ valid_end:
     rts
 valid_long:
     lda #$01
+select_end:
     rts
 
 ; Invalidate the other copy, write it whole, publish: LEN+5 byte writes.
@@ -326,24 +327,34 @@ run_key:
 
 run:
     jsr out_clear
-    jsr native
-    bne interpret
-    jmp NOTE               ; runs in place, no copy; RTS returns to RUN
-
-; Characters are instructions. Bounded: 65,536 steps without reading a key,
-; no access to memory other than A..Z, any error stops and shows its place.
-interpret:
     tsx
     stx RUN_SP
     lda CUR
     sta START
+    stz STEP
+    stz STEP+1
     ldx #$1a
 run_zero:
     stz VARS-1,x
     dex
     bne run_zero
     stz ACC
+    bra run_record
+; Continue in record A, text or native; A..Z are kept. Never returns to the
+; caller: when the last record ends, control goes back to RUN.
+chain:
+    jsr select
+run_record:
+    ldx RUN_SP             ; forget open loops and any caller
+    txs
     stz IP
+    jsr native
+    bne step
+    jsr NOTE               ; runs in place, no copy
+    bra stop
+
+; Characters are instructions. Bounded: 65,536 steps without reading a key,
+; no access to memory other than A..Z, any error stops and shows its place.
 run_budget:
     stz STEP
     stz STEP+1
@@ -413,6 +424,11 @@ error:                     ; the failing record stays selected and visible
     ldx RUN_SP
     txs
     pha
+    lda OUTPOS
+    cmp #$39               ; keep "ERR X HH" whole: eight cells or a new page
+    bcc error_fits
+    jsr out_clear
+error_fits:
     jsr out_err
     pla
     jsr out
@@ -469,7 +485,22 @@ skip:
     ldy #$01               ; ACC is zero: go past the matching ']'
 skip_next:
     jsr fetch
-    bcs error_syntax
+    bcs error_far
+    cmp #$27               ; brackets inside 'C and "TEXT" are not brackets
+    bne skip_quote
+    jsr fetch
+    bcc skip_next
+    bra error_far
+skip_quote:
+    cmp #'"'
+    bne skip_open
+skip_text:
+    jsr fetch
+    bcs error_far
+    cmp #'"'
+    bne skip_text
+    bra skip_next
+skip_open:
     cmp #'['
     bne skip_close
     iny
@@ -481,7 +512,7 @@ skip_close:
     bra step_near
 op_text:
     jsr fetch
-    bcs error_syntax
+    bcs error_far
     cmp #'"'
     beq step_near
     jsr out
@@ -503,11 +534,7 @@ op_chain:                  ; continue in another record; A..Z are kept
     cpx #NOTES
     bcs error_far
     txa
-    jsr select
-    ldx RUN_SP             ; open loops end here
-    txs
-    stz IP
-    bra step_near
+    jmp chain
 error_far:
     jmp error_syntax
 
@@ -568,19 +595,23 @@ subtract:
     sbc RIGHT
     clc
     rts
-multiply:
+multiply:                  ; shift and add, eight rounds; ACC and RIGHT survive
+    lda RIGHT
+    sta GLYPH
     lda #$00
-    ldx RIGHT
-    beq multiply_end
-multiply_next:
+    ldx #$08
+multiply_bit:
+    asl a
+    asl GLYPH
+    bcc multiply_next
     clc
     adc ACC
+multiply_next:
     dex
-    bne multiply_next
-multiply_end:
+    bne multiply_bit
     clc
     rts
-divide:
+divide:                    ; by subtraction: smaller, and faster on average
     lda RIGHT
     beq divide_zero
     ldx #$ff
@@ -832,8 +863,8 @@ ABI_CLEAR:
     jmp out_clear          ; empty the output area
 ABI_SAVE:
     jmp save               ; commit LEN bytes of NOTE to this record
-ABI_SELECT:
-    jmp select             ; A = record 0..7: replaces NOTE
+ABI_CHAIN:
+    jmp chain              ; A = record 0..7: run it instead, does not return
 ABI_ARITH:
     jmp arith              ; ACC <A> RIGHT: C=0 result, C=1 error
     .word reset,reset,reset

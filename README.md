@@ -20,10 +20,10 @@ coste de las funciones en firmware externo**.
 
 | Métrica H05 | Resultado |
 |---|---:|
-| ROM completa / ocupada | **2.048 B** / 1.920 B |
+| ROM completa / ocupada | **2.048 B** / 1.972 B |
 | SRAM mapeada / página cero usada | 512 B / 112 B |
 | NVRAM / GDDRAM separadas | 1.024 B / 1.024 B |
-| Verificación local acumulada | 58 tests |
+| Verificación local acumulada | 76 tests |
 
 ```sh
 make apps test demo-apps

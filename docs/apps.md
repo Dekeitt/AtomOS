@@ -6,7 +6,7 @@ nada de lo que sigue es una medida de silicio, tiempo real o consumo.
 | Recurso | H04 | H05 |
 |---|---:|---:|
 | ROM completa | 2.048 B | **2.048 B** |
-| ROM ocupada | 1.742 B | 1.920 B (128 B libres) |
+| ROM ocupada | 1.742 B | 1.972 B (76 B libres) |
 | SRAM mapeada | 512 B | 512 B |
 | Página cero utilizada | 79 B | 112 B |
 | Pila observada en el benchmark | 11 B | 13 B |
@@ -17,7 +17,7 @@ El único recurso de hardware que crece es la NVRAM: ocho registros de 60 B con
 dos copias cada uno. Teclado, pantalla y mapa de E/S son los de
 [H04](desktop.md). Los binarios H01, H03 y H04 no cambian ni un byte.
 
-SHA-256: `d72490dff1bb0d332cb73e862c1d035ee89966727efaf2bfb07bc098dc77637e`.
+SHA-256: `b364b336489b631f487528198263dba812037b0835b00a02a36b5daea824109b`.
 
 | Inicio | Ejecutar |
 |---|---|
@@ -40,12 +40,18 @@ La nota seleccionada está siempre en pantalla. Arriba a la derecha, su letra y
 
 ```sh
 make apps                 # build/atom-apps.rom
-make apps-run             # visor local (Tk); no se ha probado en sesión gráfica
+make apps-run             # visor local (Tk)
 python3 tools/record.py put build/apps-nvram.bin A programs/primes.txt
 python3 tools/record.py put build/apps-nvram.bin B programs/tally.asm
 python3 tools/record.py list build/apps-nvram.bin
 python3 tools/run_desktop.py --apps --keys $'A2\r' --screen build/primes.png
 ```
+
+El visor ejecuta la máquina por tramos: la ventana atiende al teclado y puede
+cerrarse mientras un programa trabaja, y una tecla lo detiene. Con `--keys`,
+cada tecla se pulsa cuando el sistema la espera; si un programa no termina en
+50 millones de instrucciones (`--limit`), acaba con un error claro. En ambos
+casos el fichero de NVRAM conserva todo lo que el firmware llegó a escribir.
 
 ## El lenguaje
 
@@ -92,11 +98,13 @@ vuelve a la inicial.
 
 El programa sólo puede escribir en sus 26 variables y en la salida. Una tecla
 mantenida detiene un programa largo: se comprueba cada 256 instrucciones, sin
-interrupción periódica. En el modelo, a 1 MHz, `1[1]` agota el límite en 6,3 s;
-el peor caso probado, encadenarse a sí mismo sin fin, en 127 s.
+interrupción periódica. En el modelo, a 1 MHz, `1[1]` agota el límite en 6,3 s
+y `1[@A]`, que se encadena a sí mismo, en 11 s. Dos notas que se llamen una a
+otra redibujan cada vez y tardan unos dos minutos.
 
-La salida son 64 celdas; al llenarse se borra y continúa desde el principio.
-Al saltar un bloque con `[`, los corchetes dentro de un texto también cuentan.
+La salida son 64 celdas; al llenarse se borra y continúa desde el principio. Un
+error necesita ocho: si no caben, se borra antes para mostrarlo entero. Al
+saltar un bloque, los corchetes de `"TEXTO"` y `'C` no cuentan.
 
 ## Registros
 
@@ -104,7 +112,9 @@ Registro *n* en `$8000 + 128·n`, con dos copias de 64 B en el formato de
 [H01](architecture.md): marca `$A5`, generación, longitud, XOR y datos. Se
 invalida la copia antigua, se escribe entera y se publica al final:
 longitud + 5 escrituras. La nota A **es** la nota de H01–H04, así que una
-imagen anterior se abre tal cual, y H04 lee la nota A de H05.
+imagen anterior se abre tal cual, y H04 lee la nota A de H05. Entre dos copias
+válidas gana la segunda sólo si su generación va de 1 a 127 por delante; la ROM,
+H04 y `record.py` aplican la misma regla.
 
 Las garantías y sus límites son los de H01: escritura de byte atómica y
 duradera. Se prueban los 66 puntos de corte de un registro de 60 B, con el
@@ -119,13 +129,15 @@ dos ayudas) seguidos del código. El último carácter de cada texto lleva el bi
 
 **Cargables.** Un registro que empieza por `$D8` (`CLD`) es código máquina de
 hasta 60 B. Al seleccionarlo ya está en su sitio, `$0008`: se ejecuta en el
-propio buffer de la nota, sin copia ni RAM extra, y vuelve con `RTS`. Ningún
+propio buffer de la nota, sin copia ni RAM extra, y vuelve con `RTS`. Recibe `ACC` y
+`VARS` a cero, o como los dejó la nota que lo encadenó. Ningún
 texto puede confundirse con un programa, porque el teclado no produce códigos
 por encima de `$5F`. El editor no permite modificarlo, sólo vaciarlo con Del.
 
 [`programs/tally.asm`](../programs/tally.asm) es una aplicación independiente
 de 38 B que sólo usa la ABI: un contador que guarda su valor dentro de sí
 mismo, con la misma protección ante cortes que una nota.
+[`programs/launcher.asm`](../programs/launcher.asm), de 23 B, arranca otra nota.
 
 > **No hay aislamiento.** El W65C02 no lo ofrece. Un programa nativo puede
 > escribir en cualquier dirección, incluida toda la NVRAM, o no volver nunca.
@@ -136,6 +148,9 @@ mismo, con la misma protección ante cortes que una nota.
 Direcciones fijas junto a los vectores: no cambian aunque crezca la ROM. A es
 entrada y salida; A, X, Y y los indicadores se destruyen. Llamar con `JSR`, en
 modo binario y con las interrupciones enmascaradas, como se recibe el control.
+Cada llamada usa como máximo 12 B de pila además de su dirección de retorno;
+el programa dispone de unos 200. `LEN`, `NOTE`, `ACC`, `RIGHT` y `VARS` no cambian,
+salvo con `ABI_CHAIN`.
 
 | Dirección | Nombre | Función |
 |---|---|---|
@@ -144,13 +159,20 @@ modo binario y con las interrupciones enmascaradas, como se recibe el control.
 | `$FFEB` | `ABI_HEX` | dibuja A con dos dígitos |
 | `$FFEE` | `ABI_CLEAR` | borra la salida; `OUTPOS` = 0 |
 | `$FFF1` | `ABI_SAVE` | guarda `LEN` bytes de `NOTE` en este registro |
-| `$FFF4` | `ABI_SELECT` | A = registro 0–7; **sustituye el buffer**, y con él al programa |
+| `$FFF4` | `ABI_CHAIN` | A = registro 0–7: lo ejecuta en lugar de este. **No vuelve** |
 | `$FFF7` | `ABI_ARITH` | `ACC` op `RIGHT`, A = `+ - * / <`; C=0 resultado, C=1 error |
 
 Memoria pública: `LEN` `$06`, `NOTE` `$08`–`$43`, `OUTPOS` `$44` (0–63),
 `ACC` `$4C`, `RIGHT` `$4D` y `VARS` `$56`–`$6F`, 26 B libres para el programa.
 Un cambio hecho por el programa en su propio registro no se marca con `*`:
 debe llamar a `ABI_SAVE` para conservarlo.
+
+`ABI_CHAIN` sustituye a `ABI_SELECT`, que cargaba otra nota y volvía a un código
+ya sobrescrito: no tenía ningún uso válido. Ahora la llamada descarta la pila y
+ejecuta la nota, sea texto o código máquina; es lo mismo que hace `@N`. Al
+terminar la última, el control vuelve a RUN y a la nota inicial. Da igual entrar
+con `JMP` o `JSR`. Guarda antes la nota si está marcada con `*`. Un valor de A
+fuera de 0–7 no se comprueba.
 
 ## Medidas
 
@@ -163,7 +185,7 @@ Instrucciones / bytes enviados a la pantalla:
 
 | Operación | H04 | H05 |
 |---|---:|---:|
-| Arranque en frío | 8.816 / 1.220 | 11.946 / 1.936 |
+| Arranque en frío | 8.816 / 1.220 | 9.109 / 1.040 |
 | Abrir notas | 8.557 / 1.212 | 6.250 / 648 |
 | Volver a Inicio | 8.832 / 1.220 | 7.718 / 648 |
 | Abrir programa | 9.512 / 1.240 | 6.582 / 648 |
@@ -171,12 +193,12 @@ Instrucciones / bytes enviados a la pantalla:
 | Primer carácter (cambia el indicador) | 348 / 8 | 425 / 12 |
 | Carácter siguiente | 285 / 4 | 288 / 4 |
 | Guardar 10 B | 438 / 4 | 502 / 8 |
-| Ejecutar `9+.0-.7.+.` | 2.428 / 288 | 2.588 / 288 |
+| Ejecutar `9+.0-.7.+.` | 2.428 / 288 | 2.591 / 288 |
 | Un dígito en la calculadora | 1.239 / 48 | 410 / 8 |
 
 Cambiar de vista envía cerca de la mitad porque la nota no se redibuja y cada
 fila se escribe una sola vez, texto y relleno, en lugar de borrar y dibujar.
-**Empeoran** el arranque (un 36 % más de instrucciones), el guardado y el
+**Empeoran** el arranque (un 3 % más de instrucciones), el guardado y el
 primer carácter: se prefirió reutilizar rutinas a añadir casos especiales.
 
 ### Intérprete frente a código nativo
@@ -185,23 +207,40 @@ Los primos menores de 50, con el mismo algoritmo y los mismos píxeles:
 
 | | Bytes guardados | Instrucciones | Ciclos activos |
 |---|---:|---:|---:|
-| Interpretado, `primes.txt` | 47 | 641.775 | 1.955.455 |
-| Nativo, `primes.asm` | 46 | 17.961 | 50.804 |
+| Interpretado, `primes.txt` | 47 | 612.729 | 1.901.020 |
+| Nativo, `primes.asm` | 46 | 18.058 | 51.142 |
 
-El intérprete **no ahorra espacio** aquí y cuesta unas 38 veces más ciclos. Lo
+El intérprete **no ahorra espacio** aquí y cuesta unas 37 veces más ciclos. Lo
 que aporta es poder escribir programas con el propio teclado y que un error no
 bloquee la máquina.
 
 ### De dónde salieron los bytes
 
-- Calculadora sin textos: de 356 a 289 B, 132 de ellos (aritmética y
+- Calculadora sin textos: de 356 a 296 B, 139 de ellos (aritmética y
   conversión hexadecimal) compartidos con el intérprete o la ABI.
 - La cabecera del registro ocupa en RAM el mismo orden que en NVRAM: cargar y
   guardar son copias directas, y validar es comprobar que el XOR total es cero.
 - El lenguaje reutiliza los operadores: `<` sin operando evita un símbolo de
   negación, y todos los no reconocidos acaban en la misma rutina aritmética.
 
+### Aritmética
+
+Ciclos de `ABI_ARITH`, con los 65.536 pares de operandos comprobados:
+
+| Algoritmo | Bytes extra | Mínimo | Media | Máximo |
+|---|---:|---:|---:|---:|
+| Multiplicar sumando (antes) | — | 30 | 1.303 | 2.578 |
+| **Multiplicar por bits (ahora)** | +7 | 151 | 167 | 183 |
+| **Dividir restando (se mantiene)** | — | 45 | 66 | 2.085 |
+| Dividir por bits (descartado) | +16 | 203 | 208 | 259 |
+
+Dividir por bits sólo mejora el peor caso y triplica la media. También se
+descartó dar a la calculadora su propia lista de operadores: reconocerlos con
+la rutina aritmética cuesta como mucho 2.085 ciclos por pulsación, que ya dura
+más de 20.000, y ahorra bytes.
+
 ## Pruebas
 
-29 nuevas, 58 en total, todas contra el código máquina. El texto en pantalla se
-comprueba leyendo los píxeles de la GDDRAM. `make test`.
+47 nuevas, 76 en total. Las del sistema se ejecutan contra el código máquina. El texto en pantalla se
+comprueba leyendo los píxeles de la GDDRAM. El visor se prueba con el comando documentado, con programas que no
+terminan y, si hay pantalla, con una ventana Tk real. `make test`.

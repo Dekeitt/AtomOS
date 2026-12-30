@@ -82,7 +82,7 @@ class AppsTests(unittest.TestCase):
     # ---- image, budgets and compatibility ----
     def test_budget_vectors_and_earlier_images(self):
         self.assertEqual(len(ROM), 2048)
-        self.assertLessEqual(USED, 1920)
+        self.assertLessEqual(USED, 1972)
         self.assertEqual(ROM[-6:], b"\0\xf8" * 3)
         self.assertEqual(hashlib.sha256(H04_ROM).hexdigest(),
                          "cfb6606d2b09d3f3d840bb675419016d6e3f5d37fdd18a7a441e6e5fe03015f6")
@@ -208,6 +208,19 @@ class AppsTests(unittest.TestCase):
                 keys(r, b"C")
                 self.assertEqual(self.note(r), bytes([65 + i % 26]))
 
+    def test_tie_break_is_the_same_everywhere(self):
+        for first, second in ((1, 1), (1, 2), (1, 128), (1, 129), (1, 130), (255, 0), (0, 255), (200, 72)):
+            nvram = image()
+            for offset, generation, letter in ((0, first, 65), (64, second, 66)):
+                nvram[offset:offset+5] = bytes([0xA5, generation, 1, generation ^ 1 ^ letter, letter])
+            old = Machine(H04_ROM, nvram[:128], desktop=True)
+            old.run()
+            expected = b"B" if 0 < (second - first) % 256 < 128 else b"A"
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self.note(self.boot(nvram)), expected)
+                self.assertEqual(record.active(nvram, 0)[2], expected)
+                self.assertEqual(bytes(old.board.ram[8:9]), expected)
+
     def test_damaged_copies(self):
         nvram = image(B=b"OLD")
         record.put(nvram, 1, b"NEW")
@@ -263,6 +276,33 @@ class AppsTests(unittest.TestCase):
                 keys(m, b"\x1b")
                 self.assertEqual(self.row(m, 0)[:11], "ATOMOS 8BIT")
 
+    def test_skipping_respects_literals(self):
+        for program, expected in (
+            (b'0["]"]9.', "09"), (b'0["["]9.', "09"), (b"0['] ]9.", "09"), (b"0['[]9.", "09"),
+            (b"0['\"]9.", "09"), (b"0[\"'\"]9.", "09"), (b"0['']9.", "09"),
+            (b'0[1["]]"]2]9.', "09"), (b"0[[[']]\"[\"]]9.", "09"),
+            (b"0[" + b"'" * 3 + b"]9.", "ERR S 08"),
+            (b'0["]', "ERR S 04"), (b"0['", "ERR S 03"), (b"0[']", "ERR S 04"),
+            (b'0["A"', "ERR S 05"), (b"0[[]", "ERR S 04"), (b"0[", "ERR S 02"),
+        ):
+            with self.subTest(program=program):
+                self.assertEqual(self.output(self.execute(program)), expected)
+
+    def test_error_message_is_never_split(self):
+        for cause, tail in (("S", b":"), ("Z", b"/A")):
+            for dots in (0, 1, 15, 16, 27, 28, 29, 31, 32):      # two cells each
+                with self.subTest(cause=cause, cells=2*dots):
+                    program = b"." * dots + tail
+                    where = f"ERR {cause} {len(program) - 1:02X}"
+                    shown = "00" * dots if 2*dots + 8 <= 64 else ""
+                    self.assertEqual(self.output(self.execute(program)), shown + where)
+        # Issue #3; then exactly 56 cells used, and 57.
+        self.assertEqual(self.output(self.execute(b'"' + b"A" * 56 + b'".:')), "ERR S 3B")
+        self.assertEqual(self.output(self.execute(b'"' + b"A" * 55 + b'"7!:')), "A" * 55 + "?ERR S 3B")
+        self.assertEqual(self.output(self.execute(b'"' + b"A" * 56 + b'"!:')), "ERR S 3B")
+        output = self.output(self.execute(b'"' + b"A" * 54 + b'"1[1'))
+        self.assertEqual(output, "A" * 54 + "ERR S 3B")
+
     def test_step_budget(self):
         m = self.execute(b"1[1]")
         self.assertEqual(self.output(m)[:5], "ERR T")
@@ -310,6 +350,18 @@ class AppsTests(unittest.TestCase):
         self.assertEqual(self.row(m, 0)[30:], "C+")          # shows the culprit
         self.assertEqual(self.row(m, 3), "12:")
 
+    def test_chaining_to_itself_draws_nothing(self):
+        m = self.boot(image(A=b"?@A"))
+        keys(m, b"2\r")
+        start = len(m.board.oled.data_writes)
+        keys(m, b"XXX")
+        self.assertEqual(len(m.board.oled.data_writes), start)
+        self.assertEqual(m.board.writes, [])
+        keys(m, b"\x1b\x1b1 \x1b2\r")                    # modified: committed once
+        keys(m, b"XX")
+        self.assertEqual(len(m.board.writes), 4 + 5)
+        self.assertEqual(record.active(m.board.nvram, 0)[2], b"?@A ")
+
     def test_unsaved_program_is_not_lost(self):
         m = self.boot()
         keys(m, b"11.\x1b2\r")
@@ -337,7 +389,7 @@ class AppsTests(unittest.TestCase):
 
     # ---- native programs and ABI ----
     def test_abi_addresses_are_fixed(self):
-        names = ("KEY", "OUT", "HEX", "CLEAR", "SAVE", "SELECT", "ARITH")
+        names = ("KEY", "OUT", "HEX", "CLEAR", "SAVE", "CHAIN", "ARITH")
         for i, name in enumerate(names):
             self.assertEqual(LABELS["ABI_" + name], 0xFFE5 + 3*i)
             self.assertEqual(ROM[0x7E5 + 3*i], 0x4C)
@@ -356,6 +408,58 @@ class AppsTests(unittest.TestCase):
         self.assertEqual(self.output(r), "12")
         keys(r, b"X" * 88)
         self.assertEqual(self.output(r), "00")
+
+    def test_chain_between_text_and_native(self):
+        launcher = native("launcher.asm")
+        x = LABELS["VARS"] + 23
+        adder = assemble_native(f"    cld\n    inc ${x:02x}\n    lda ${x:02x}\n    jsr ABI_HEX\n"
+                                "    lda #$04\n    jsr ABI_CHAIN\n    brk\n", LABELS)[0]
+        m = self.execute(None, image(A=launcher, B=b"5.", C=b"7=X@D", D=adder, E=b"X.", F=b"[1"))
+        self.assertEqual(self.output(m), ">")
+        keys(m, b"B")
+        self.assertEqual(self.output(m), ">05")
+        self.assertEqual(self.row(m, 0), "2 RUN".ljust(30) + "A+")   # back at the start
+        self.assertEqual(self.note(m), launcher)
+        # Native, text, native, text; entered by JSR, and X travels through all.
+        keys(m, b"\rC")
+        self.assertEqual(self.output(m), ">0808")
+        self.assertEqual(self.row(m, 0)[30:], "A+")
+        keys(m, b"\r9")
+        self.assertEqual(self.output(m), ">")
+        keys(m, b"\rF")
+        self.assertEqual(self.output(m), ">ERR S 02")
+        self.assertEqual(self.row(m, 0)[30:], "F+")
+        self.assertEqual(m.board.writes, [])
+
+    def test_abi_contract(self):
+        """Each returning call alone: result, stack use, public memory intact."""
+        public = [LABELS["LEN"], *range(NOTE, NOTE+60), LABELS["ACC"], LABELS["RIGHT"],
+                  *range(LABELS["VARS"], LABELS["VARS"]+26)]
+        for name, a in (("KEY", 0), ("OUT", 0x41), ("HEX", 0x5A), ("CLEAR", 0),
+                        ("SAVE", 0), ("ARITH", 0x2A)):
+            with self.subTest(call=name):
+                m = self.boot(image(A=b"X" * 60))
+                for i, address in enumerate(public[61:]):
+                    m.board.ram[address] = 3 + i
+                m.board.ram[LABELS["OUTPOS"]] = 64        # worst case: starts a page
+                before = [m.board.ram[address] for address in public]
+                m.board.ram[0x1FE:0x200] = b"\xff\x7f"    # RTS to $8000
+                m.board.ram_writes.clear()
+                m.cpu.waiting, m.cpu.sp, m.cpu.a, m.cpu.pc = False, 0xFD, a, LABELS["ABI_" + name]
+                if name == "KEY":
+                    m.hold([contact(b"Q")])
+                while m.cpu.pc != 0x8000:
+                    m.advance(1)
+                self.assertEqual(m.cpu.sp, 0xFF)
+                self.assertFalse(m.cpu.p & m.cpu.DECIMAL)
+                self.assertTrue(m.cpu.p & m.cpu.INTERRUPT)
+                self.assertEqual(before, [m.board.ram[address] for address in public])
+                deepest = min([0x1FE] + [x for x in m.board.ram_writes if x > 255])
+                self.assertLessEqual(0x1FE - deepest, 12)
+                if name == "KEY":
+                    self.assertEqual(m.cpu.a, ord("Q"))
+                if name == "ARITH":
+                    self.assertEqual((m.cpu.a, m.cpu.p & 1), (12, 0))
 
     def test_native_twin_gives_the_same_result(self):
         a, b = self.execute(text("primes.txt")), self.execute(native("primes.asm"))

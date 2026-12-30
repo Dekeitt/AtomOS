@@ -18,6 +18,10 @@ class PowerLoss(Exception):
     pass
 
 
+class InstructionLimit(RuntimeError):
+    """The host stopped waiting. The machine is intact and can go on."""
+
+
 class Board:
     def __init__(self, rom, nvram=None, cut_after=None, desktop=False, nv_size=NV_SIZE):
         if len(rom) not in (512, 1024, 2048):
@@ -102,29 +106,28 @@ class Machine:
         self.instructions = 0
         self.elapsed_cycles = 0
         self.sleep_cycles = 0
+        self.release_at = None  # when the switches held now will open
 
-    def run(self, data=b"", limit=None, release_at=None):
-        """Run until WAI and no pending modeled event; return any new UART bytes."""
+    def advance(self, budget):
+        """Execute up to `budget` instructions, continuing where it stopped.
+
+        True: the CPU sleeps in WAI and no modeled event will wake it.
+        False: only the budget ended; CPU, contacts, timer and clock are kept.
+        """
         board, cpu = self.board, self.cpu
-        if limit is None:
-            limit = 400000 if board.oled is not None else 100000
-        if data and board.keyboard is not None:
-            raise ValueError("desktop takes matrix contacts, not UART bytes")
-        board.rx.extend(data)
-        before = len(board.tx)
-        for _ in range(limit):
-            if release_at is not None and self.elapsed_cycles >= release_at:
+        while True:
+            if self.release_at is not None and self.elapsed_cycles >= self.release_at:
                 board.keyboard.set_contacts(())
-                release_at = None
+                self.release_at = None
             if cpu.waiting:
                 if not board.irq:
                     # In desktop mode the VIA one-shot and an external key
                     # release can occur while the CPU executes no instructions.
                     pending = [event for event in
-                               (release_at, board.keyboard.deadline if board.keyboard else None)
+                               (self.release_at, board.keyboard.deadline if board.keyboard else None)
                                if event is not None]
                     if not pending:
-                        return bytes(board.tx[before:])
+                        return True
                     next_event = min(pending)
                     slept = next_event - self.elapsed_cycles
                     if slept < 0:
@@ -138,30 +141,50 @@ class Machine:
                     raise RuntimeError("AtomOS expects masked IRQ during WAI")
                 # py65 1.2.0 models WAI but not wake from a masked level IRQ.
                 cpu.waiting = False
+            if budget <= 0:
+                return False
+            budget -= 1
             cycles = cpu.processorCycles
             cpu.step()
             self.instructions += 1
             self.elapsed_cycles += cpu.processorCycles - cycles
             if board.keyboard:
                 board.keyboard.advance(self.elapsed_cycles)
-        raise RuntimeError("instruction limit exceeded")
 
-    def press(self, contacts, hold_cycles=15000):
+    def run(self, data=b"", limit=None, release_at=None):
+        """Run until WAI and no pending modeled event; return any new UART bytes."""
+        board = self.board
+        if limit is None:
+            limit = 400000 if board.oled is not None else 100000
+        if data and board.keyboard is not None:
+            raise ValueError("desktop takes matrix contacts, not UART bytes")
+        board.rx.extend(data)
+        before = len(board.tx)
+        if release_at is not None:
+            self.release_at = release_at
+        if not self.advance(limit):
+            raise InstructionLimit(f"instruction limit exceeded ({limit})")
+        return bytes(board.tx[before:])
+
+    def hold(self, contacts, hold_cycles=15000):
+        """Close switch(es) now, awake or asleep, and open them later."""
+        if self.board.keyboard is None:
+            raise RuntimeError("no key matrix in this profile")
+        if not contacts or hold_cycles < 1:
+            raise ValueError("nonempty contacts and positive hold required")
+        self.board.keyboard.set_contacts(contacts)
+        self.release_at = self.elapsed_cycles + hold_cycles
+
+    def press(self, contacts, hold_cycles=15000, limit=None):
         """Press physical switch(es), release after simulated elapsed clock cycles.
 
         This deliberately models a finite-length host key press. It does not
         assert real-time electrical accuracy, and the guest scans/debounces it.
         """
-        keyboard = self.board.keyboard
-        if keyboard is None or not self.cpu.waiting:
+        if self.board.keyboard is None or not self.cpu.waiting:
             raise RuntimeError("desktop must be waiting for input")
-        if not contacts or hold_cycles < 1:
-            raise ValueError("nonempty contacts and positive hold required")
-        keyboard.set_contacts(contacts)
-        try:
-            return self.run(release_at=self.elapsed_cycles + hold_cycles)
-        finally:
-            keyboard.set_contacts(())
+        self.hold(contacts, hold_cycles)
+        return self.run(limit=limit)
 
     def idle(self, intervals):
         """Advance logical idle intervals without executing guest instructions."""

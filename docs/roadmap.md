@@ -38,4 +38,4 @@ funcional, informando si dependen de firmware o memoria externa.
 H03, H04 y H05 adelantados en emulación sin declarar superado H02. Prioridad
 siguiente: construir y verificar la placa real, incluidos OLED y teclado.
 Sin ella no hay consumo, latencia ni persistencia física que comparar en H06.
-H05 no necesitó ampliar la ROM; quedan 128 B libres.
+H05 no necesitó ampliar la ROM; quedan 76 B libres.
