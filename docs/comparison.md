@@ -1,7 +1,7 @@
 # H06 — comparación de tamaños
 
-2026-12-30. Primera parte de H06: **sólo tamaños y dependencias**. Consumo,
-latencia y arranque real esperan a la placa ([H02](board.md)).
+2026-12-30. Tamaños, dependencias y arranque en emulación. Consumo, latencia y
+arranque real esperan a la placa ([H02](board.md)).
 
 **Conclusión: AtomOS no tiene hoy ningún récord que pueda demostrar.** Es mayor
 que otros sistemas como consola y como entorno programable. Como escritorio no
@@ -19,8 +19,8 @@ no encontrar no es demostrar.
   [`tools/compare.py`](../tools/compare.py), que falla si algo cambia.
 - **Declarado**: cifra de sus autores, no comprobada. Nunca se mezcla con las
   medidas en la misma tabla.
-- Los sistemas ajenos se han ensamblado, **no ejecutado**. Sus funciones salen de
-  su código y su documentación.
+- Los sistemas ajenos se han ensamblado y seis se han [arrancado](#arrancados-en-emulación).
+  Las funciones que no aparecen ahí salen de su código y su documentación.
 
 ```sh
 mkdir -p ../compare-src && cd ../compare-src
@@ -112,6 +112,21 @@ AtomOS cuenta aparte 1.024 B de GDDRAM en el SSD1306 y su NVRAM (128 B en H04,
   el mismo SSD1306, como [SCOTT](https://github.com/zooxo/scott), sin medir aquí.
 - NanoOS (procesos, MMU y FAT) es otra categoría y no se compara.
 
+## Arrancados en emulación
+
+`python3 tools/boot_others.py`, con las mismas imágenes medidas (QEMU 8.2.2):
+
+| Sistema | Lo que se ha visto |
+|---|---|
+| WozMon | Examina memoria, guarda un programa y lo ejecuta |
+| bootOS | Guarda un programa con nombre, lo ejecuta y lo conserva tras reiniciar |
+| OSle | Arranca su intérprete de órdenes. Con sólo su imagen no hay ficheros ni forma de crearlos desde él: vienen en utilidades aparte |
+| sectorforth y milliForth | Definen dos palabras nuevas y las ejecutan |
+| sectorlisp | Evalúa una expresión |
+
+Los otros cinco de esta página siguen sólo ensamblados. QEMU no reproduce la
+velocidad de un PC, así que aquí no se mide latencia.
+
 ## Qué se puede afirmar
 
 | Afirmación | ¿Respaldada? |
@@ -119,7 +134,7 @@ AtomOS cuenta aparte 1.024 B de GDDRAM en el SSD1306 y su NVRAM (128 B en H04,
 | «El sistema operativo más pequeño del mundo» | **No.** WozMon, milliForth y milliForth-6502 ocupan menos |
 | «La consola más pequeña» o «el entorno programable más pequeño» | **No** |
 | «Notas, calculadora y programas, con pantalla, teclado y guardado, en 2 KiB de ROM y 512 B de RAM, sin BIOS» | **Sí, en emulación** |
-| «El escritorio más pequeño» | **Todavía no.** Falta fijar el contrato, buscar más y revisión externa |
+| «El escritorio más pequeño» | **Todavía no.** Hay una [propuesta de contrato](contract.md); falta acordarla, buscar más y revisión externa |
 
 ## Límites y pendiente
 

@@ -13,7 +13,7 @@ coste de las funciones en firmware externo**.
   consume según las hojas de datos. Con ella apagada, la CPU no ejecuta nada.
 - **Cada escritura en NVRAM se comprueba.** Si falla, se ve (`X`), la nota no se
   pierde de la RAM y la copia anterior queda intacta.
-- 2.039 B ocupados. Mismas ABI, notas y programas que H05. 146 tests.
+- 2.039 B ocupados. Mismas ABI, notas y programas que H05. 166 tests.
 
 ```sh
 make lowpower test bench-power
@@ -220,6 +220,8 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 - [Escritorio autónomo, teclado y calculadora (H04)](docs/desktop.md)
 - [Aplicaciones, ABI y lenguaje (H05)](docs/apps.md)
 - [Bajo consumo y escrituras comprobadas (H07)](docs/power.md)
+- [Verificación sin placa: cobertura de las ROM y límites](docs/verification.md)
+- [Contrato de escritorio mínimo, propuesta](docs/contract.md)
 - [Placa: esquema, montaje y mediciones (H02, sin construir)](docs/board.md)
 - [Benchmark reproducible y límites](docs/measurements.md)
 - [Comparación de tamaños con otros sistemas (H06, primera parte)](docs/comparison.md)
