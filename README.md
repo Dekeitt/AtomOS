@@ -205,6 +205,7 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 - [Aplicaciones, ABI y lenguaje (H05)](docs/apps.md)
 - [Placa: esquema, montaje y mediciones (H02, sin construir)](docs/board.md)
 - [Benchmark reproducible y límites](docs/measurements.md)
+- [Comparación de tamaños con otros sistemas (H06, primera parte)](docs/comparison.md)
 - [Hoja de ruta y criterios del récord](docs/roadmap.md)
 - [Código nativo](src/atom.asm)
 - [Pruebas end-to-end en máquina virtual](tests/test_atom.py)
@@ -213,8 +214,10 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 
 No afirmamos que AtomOS ya sea el sistema operativo más pequeño del mundo:
 existen monitores, Forths y sistemas de sector de arranque aún menores o con
-funciones diferentes. H01 es una base para medir y evolucionar, no todavía
+funciones diferentes. La [comparación medida](docs/comparison.md) lo confirma:
+WozMon (254 B) y milliForth (330 B) ocupan menos que H01, y milliForth-6502
+(584 B) menos que H05. H01 es una base para medir y evolucionar, no todavía
 un escritorio completo. Sin aislamiento ni sistema de archivos general. H03 tiene un controlador gráfico mínimo. H04 ya tiene un escritorio
 modal de 2 KiB verificado en emulación, sin ventanas solapadas, multitarea
-ni aislamiento. Falta la placa real y una comparación funcional homogénea.
+ni aislamiento. Faltan la placa real, medir consumo y latencia, y una revisión externa.
 La licencia queda pendiente de elección.

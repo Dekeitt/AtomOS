@@ -12,7 +12,7 @@ categoría sólo para bajar la cifra.
 | H03 pantalla | **1 KiB paralelo / 2 KiB SPI (verificado localmente)** | Driver monocromo directo, fuente propia, navegación visible y métricas de VRAM/SRAM; entrada todavía por UART |
 | H04 Desktop | **2 KiB (verificado localmente)** | Teclado matricial lógico sin UART, navegación por aplicaciones, editor persistente, calculadora, ejecución de programas; placa pendiente |
 | H05 aplicaciones | **2 KiB (verificado localmente)**; NVRAM 1 KiB | [Ocho notas, intérprete con control de flujo, programas nativos, ABI v1 y comparación con código nativo](apps.md) |
-| H06 récord | No predeterminado | Comparación con sistemas equivalentes, placa reproducible y prueba externa |
+| H06 récord | No predeterminado. [Tamaños comparados](comparison.md): **sin récord demostrable**; faltan consumo, latencia y revisión externa | Comparación con sistemas equivalentes, placa reproducible y prueba externa |
 
 Los presupuestos son hipótesis para gestionar el diseño, no promesas.
 No copiar binarios ni código de NanoOS o dekeOS. Para H02, diseñar la
@@ -30,8 +30,8 @@ con un ELF sin incluir los costes de carga equivalentes.
 
 H01 compite como entorno autónomo de consola mínima; no se compara
 directamente con dekeOS (escritorio y aplicaciones) ni con NanoOS
-(procesos, MMU y FAT). Consultar [bootOS](https://github.com/nanochess/bootOS)
-y sistemas basados en Forth antes de afirmar un récord de consola. Para
+(procesos, MMU y FAT). [Comparado](comparison.md)
+con bootOS, WozMon y varios Forth: no hay récord de consola. Para
 escritorio comparar sólo con entornos que cumplan el mismo contrato
 funcional, informando si dependen de firmware o memoria externa.
 
