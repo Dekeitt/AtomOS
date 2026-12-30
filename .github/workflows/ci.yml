@@ -31,3 +31,4 @@ jobs:
             build/atom-apps.rom
             build/symbols-apps.json
             build/apps-captures/*.png
+            build/atom-flash.bin
