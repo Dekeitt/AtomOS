@@ -11,6 +11,7 @@ from keyboard import Matrix
 
 RAM_SIZE = 512
 NV_SIZE = 128
+APPS_NV_SIZE = 1024  # H05: eight records, two copies of 64 B each
 
 
 class PowerLoss(Exception):
@@ -18,7 +19,7 @@ class PowerLoss(Exception):
 
 
 class Board:
-    def __init__(self, rom, nvram=None, cut_after=None, desktop=False):
+    def __init__(self, rom, nvram=None, cut_after=None, desktop=False, nv_size=NV_SIZE):
         if len(rom) not in (512, 1024, 2048):
             raise ValueError("expected 512-byte console, 1024-byte parallel OLED or 2048-byte SPI OLED ROM")
         if desktop and len(rom) != 2048:
@@ -29,9 +30,9 @@ class Board:
         self.spi = len(rom) == 2048 and not desktop
         self.rom = rom
         self.ram = bytearray([0xCC] * RAM_SIZE)  # intentionally dirty on boot
-        self.nvram = bytearray([0xFF] * NV_SIZE if nvram is None else nvram)
-        if len(self.nvram) != NV_SIZE:
-            raise ValueError("expected 128-byte NVRAM")
+        self.nvram = bytearray([0xFF] * nv_size if nvram is None else nvram)
+        if len(self.nvram) != nv_size:
+            raise ValueError(f"expected {nv_size}-byte NVRAM")
         self.rx = deque()
         self.tx = bytearray()
         self.control = 0
@@ -58,7 +59,7 @@ class Board:
             if not self.rx:
                 raise RuntimeError("RX read without ready")
             return self.rx.popleft()
-        if 0x8000 <= address < 0x8000+NV_SIZE:
+        if 0x8000 <= address < 0x8000+len(self.nvram):
             return self.nvram[address-0x8000]
         if self.rom_base <= address <= 0xFFFF:
             return self.rom[address-self.rom_base]
@@ -83,7 +84,7 @@ class Board:
             self.oled.write_ddr(value)
         elif self.oled is not None and not self.spi and address in (0x6000, 0x6001):
             self.oled.write_parallel(value, address == 0x6001)
-        elif 0x8000 <= address < 0x8000+NV_SIZE:
+        elif 0x8000 <= address < 0x8000+len(self.nvram):
             if self.cut_after == 0:
                 raise PowerLoss()
             self.nvram[address-0x8000] = value
@@ -95,8 +96,8 @@ class Board:
 
 
 class Machine:
-    def __init__(self, rom, nvram=None, cut_after=None, desktop=False):
-        self.board = Board(rom, nvram, cut_after, desktop)
+    def __init__(self, rom, nvram=None, cut_after=None, desktop=False, nv_size=NV_SIZE):
+        self.board = Board(rom, nvram, cut_after, desktop, nv_size)
         self.cpu = MPU(memory=self.board, pc=None)
         self.instructions = 0
         self.elapsed_cycles = 0

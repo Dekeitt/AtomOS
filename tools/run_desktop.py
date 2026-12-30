@@ -3,20 +3,28 @@ import argparse
 import base64
 from pathlib import Path
 from keyboard import contact
-from machine import Machine
+from machine import APPS_NV_SIZE, NV_SIZE, Machine
+from record import expand
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rom", type=Path, default=ROOT / "build/atom-desktop.rom")
-    parser.add_argument("--nvram", type=Path, default=ROOT / "build/desktop-nvram.bin")
+    parser.add_argument("--apps", action="store_true", help="H05 profile: eight records")
+    parser.add_argument("--rom", type=Path)
+    parser.add_argument("--nvram", type=Path)
     parser.add_argument("--keys", help="headless key sequence (ASCII; LF is Enter)")
     parser.add_argument("--screen", type=Path, help="write final GDDRAM PNG")
     args = parser.parse_args()
-    m = Machine(args.rom.read_bytes(),
-                args.nvram.read_bytes() if args.nvram.exists() else None, desktop=True)
+    profile = "apps" if args.apps else "desktop"
+    args.rom = args.rom or ROOT / f"build/atom-{profile}.rom"
+    args.nvram = args.nvram or ROOT / f"build/{profile}-nvram.bin"
+    nvram = args.nvram.read_bytes() if args.nvram.exists() else None
+    if args.apps and nvram is not None:
+        nvram = expand(nvram)
+    m = Machine(args.rom.read_bytes(), nvram, desktop=True,
+                nv_size=APPS_NV_SIZE if args.apps else NV_SIZE)
     m.run()
 
     def press(key):
