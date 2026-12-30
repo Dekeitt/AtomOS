@@ -1,5 +1,5 @@
 PYTHON ?= python3
-.PHONY: build oled oled-spi desktop test bench bench-oled bench-desktop run demo demo-desktop desktop-run clean
+.PHONY: build oled oled-spi desktop apps test bench bench-oled bench-desktop bench-apps sizemap run demo demo-desktop demo-apps desktop-run apps-run clean
 build:
 	$(PYTHON) tools/build.py
 oled:
@@ -8,6 +8,8 @@ oled-spi:
 	$(PYTHON) tools/build.py --profile oled-spi
 desktop:
 	$(PYTHON) tools/build.py --profile desktop
+apps:
+	$(PYTHON) tools/build.py --profile apps
 test:
 	$(PYTHON) -m unittest discover -s tests -v
 bench:
@@ -16,6 +18,14 @@ bench-oled:
 	$(PYTHON) tools/bench_oled.py
 bench-desktop:
 	$(PYTHON) tools/bench_desktop.py
+bench-apps:
+	$(PYTHON) tools/bench_apps.py
+sizemap:
+	$(PYTHON) tools/sizemap.py
+demo-apps: apps
+	$(PYTHON) tools/bench_apps.py --captures build/apps-captures
+apps-run: apps
+	$(PYTHON) tools/run_desktop.py --apps
 demo-desktop: desktop
 	$(PYTHON) tools/bench_desktop.py --captures build/desktop-captures
 desktop-run: desktop

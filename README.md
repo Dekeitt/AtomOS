@@ -7,6 +7,32 @@ Heredero de la filosofía de [NanoOS](https://github.com/Dekeitt/nano-os) y
 minimizar ROM, RAM, instrucciones, dispositivos y consumo **sin ocultar el
 coste de las funciones en firmware externo**.
 
+## Hito 05 — ocho notas, programas y ABI en los mismos **2 KiB**
+
+![Primos menores de 50 calculados por un programa de 47 caracteres](docs/captures/apps-run.png)
+
+- **Ocho notas** de 60 B, cada una con guardado protegido ante cortes.
+- **Lenguaje con bucles, condiciones, variables, teclado y errores**, que se
+  escribe en la propia máquina. El de la captura calcula primos en 47 caracteres.
+- **Programas nativos** de hasta 60 B que se cargan desde una nota y usan una
+  ABI de siete llamadas en direcciones fijas. Sin aislamiento.
+- Cambiar de vista envía la mitad de datos a la pantalla.
+
+| Métrica H05 | Resultado |
+|---|---:|
+| ROM completa / ocupada | **2.048 B** / 1.920 B |
+| SRAM mapeada / página cero usada | 512 B / 112 B |
+| NVRAM / GDDRAM separadas | 1.024 B / 1.024 B |
+| Verificación local acumulada | 58 tests |
+
+```sh
+make apps test demo-apps
+make apps-run
+```
+
+Sólo en emulación: la placa física (H02) sigue pendiente.
+[Uso, lenguaje, ABI, formato y medidas](docs/apps.md).
+
 ## Hito 04 — escritorio autónomo de **2 KiB de ROM**
 
 Ya funciona en el modelo de hardware de 8 bits sin ninguna entrada UART.
