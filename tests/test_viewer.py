@@ -119,31 +119,32 @@ class ViewerTests(unittest.TestCase):
     def test_window(self):
         session = self.session(A=b"1[1]", B=b"5.")
         window = tkinter.Tk()
-        seen = {}
+        m = session.machine
+        idle = lambda: m.cpu.waiting and not session.keys and m.release_at is None
+        busy = lambda: not m.cpu.waiting and 4 < m.board.ram[LABELS["STEP"]+1] < 0x80
+        # Each key goes in when the machine reaches a state, never after a delay.
+        script = [(idle, "2"), (idle, "Return"), (busy, "x"), (idle, "Escape"), (idle, "b"),
+                  (idle, "2"), (idle, "Return"), (idle, None)]
+        steps = []
 
-        def key(name):
-            window.focus_force()
-            window.event_generate(name)
+        def drive():
+            ready, key = script[0]
+            if ready():
+                if key is None:
+                    return window.destroy()
+                before = len(session.keys)
+                window.focus_force()
+                window.event_generate(f"<KeyPress-{key}>")
+                if len(session.keys) > before:            # delivered; else try again
+                    steps.append(m.board.ram[LABELS["STEP"]+1])
+                    script.pop(0)
+            window.after(1, drive)
 
-        def running():
-            m = session.machine
-            seen["running"] = not m.cpu.waiting and m.board.ram[LABELS["STEP"]+1] < 0xFF
-            key("<KeyPress-x>")
-
-        def stopped():
-            seen["stopped"] = session.machine.cpu.waiting
-            key("<Escape>")
-            window.after(400, lambda: key("<KeyPress-b>"))
-            window.after(800, lambda: key("<KeyPress-2>"))
-            window.after(1200, lambda: key("<Return>"))
-            window.after(1800, window.destroy)
-
-        window.after(300, lambda: key("<KeyPress-2>"))
-        window.after(700, lambda: key("<Return>"))
-        window.after(1200, running)
-        window.after(2200, stopped)
+        window.after(1, drive)
+        window.after(60_000, window.destroy)              # only if something is stuck
         show(session, window)
-        self.assertEqual(seen, {"running": True, "stopped": True})
+        self.assertEqual([key for _, key in script], [None])
+        self.assertLess(steps[3], 0x90)                   # the key stopped 1[1] early
         expected = self.session(B=b"5.")
         self.type(expected, b"B2\r")
         self.assertEqual(self.output(session), self.output(expected))

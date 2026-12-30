@@ -183,7 +183,7 @@ class WiredBoard(Board):
         if len(takers) != 1:
             raise RuntimeError(f"write {address:#06x}: {len(takers)} takers")
         ref, = takers
-        super().__setitem__(self.BASE[ref] + local(ref, address, self.banks), 
+        super().__setitem__(self.BASE[ref] + local(ref, address, self.banks),
                             lanes(ref, lanes("U1", value, inward=False), inward=True))
 
 
