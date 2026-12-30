@@ -1,5 +1,5 @@
 PYTHON ?= python3
-.PHONY: board compare flash build oled oled-spi desktop apps lowpower test bench bench-oled bench-desktop bench-apps bench-power sizemap run demo demo-desktop demo-apps desktop-run apps-run lowpower-run clean
+.PHONY: board compare flash build oled oled-spi desktop apps lowpower test bench bench-oled bench-desktop bench-apps bench-power sizemap coverage boot-others run demo demo-desktop demo-apps desktop-run apps-run lowpower-run clean
 build:
 	$(PYTHON) tools/build.py
 oled:
@@ -24,6 +24,10 @@ bench-apps:
 	$(PYTHON) tools/bench_apps.py
 compare:
 	$(PYTHON) tools/compare.py $(if $(SOURCES),--sources $(SOURCES))
+coverage:
+	$(PYTHON) tools/coverage.py
+boot-others:
+	$(PYTHON) tools/boot_others.py
 bench-power:
 	$(PYTHON) tools/bench_power.py
 board:

@@ -21,10 +21,14 @@ categoría sólo para bajar la cifra.
 |---|---|---|
 | 1. Estabilización del escritorio | H04, H05 | Prácticamente completa en emulación. Límite: 2 KiB |
 | 2. Ultra Low Power | H07 | Suspensión de pantalla y recuperación de errores hechas en emulación. Falta decidir con medidas reales: oscilador y contraste |
-| 3. Primer prototipo físico | H02, H03 | Diseño comprobado por programa. Falta esquemático definitivo, montaje, arranque, consumo y persistencia |
-| 4. Candidatura al récord | H06 | Tamaños comparados. Falta medir, metodología completa y validación independiente |
+| 3. Candidatura al récord, parte virtual | H06 | Tamaños comparados, seis sistemas ajenos arrancados y [contrato propuesto](contract.md). Falta un segundo emulador de CPU, revisión externa y licencia |
+| 4. Primer prototipo físico | H02, H03 | **Aplazado al final**, compra incluida. Diseño comprobado por programa |
+| 5. Candidatura al récord, parte física | H06 | Consumo, latencia y persistencia reales |
 
-La fase 4 depende de la 3. El récord de tamaño como consola o como entorno
+Mientras tanto se trabaja [en emulación](verification.md). La fase 5 depende de
+la 4.
+
+El récord de tamaño como consola o como entorno
 programable **ya está descartado** ([comparación](comparison.md)); la candidatura
 tendría que ser la de escritorio, con su contrato funcional fijado antes.
 
@@ -49,8 +53,7 @@ con bootOS, WozMon y varios Forth: no hay récord de consola. Para
 escritorio comparar sólo con entornos que cumplan el mismo contrato
 funcional, informando si dependen de firmware o memoria externa.
 
-H03, H04 y H05 adelantados en emulación sin declarar superado H02. Prioridad
-siguiente: construir y verificar la placa real [ya diseñada](board.md), incluidos
-OLED y teclado.
+H03, H04, H05 y H07 adelantados en emulación sin declarar superado H02. La placa
+[ya diseñada](board.md) se comprará y montará al final.
 Sin ella no hay consumo, latencia ni persistencia física que comparar en H06.
 Ni H05 ni H07 necesitaron ampliar la ROM; quedan 76 y 9 B libres.

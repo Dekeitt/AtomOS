@@ -2,7 +2,7 @@
 
 The model is logical, not electrical or cycle-accurate: legacy serial input
 is queued on the host; desktop uses matrix contacts and a one-shot VIA timer.
-TX is always ready; NVRAM byte writes are immediately durable in the model.
+TX is ready unless `tx_busy` says otherwise; NVRAM byte writes are immediately durable in the model.
 """
 from collections import deque
 from py65.devices.mpu65c02 import MPU
@@ -41,6 +41,7 @@ class Board:
         self.rx = deque()
         self.tx = bytearray()
         self.control = 0
+        self.tx_busy = 0    # status reads that will still find TX full
         self.writes = []
         self.ram_writes = set()
         self.cut_after = cut_after
@@ -60,7 +61,9 @@ class Board:
         if self.keyboard is not None and address in (0x4000, 0x4001):
             raise RuntimeError("desktop has no ACIA")
         if address == 0x4000:
-            return 0x02 | int(bool(self.rx)) | (0x80 if self.irq else 0)
+            ready = 0 if self.tx_busy else 0x02
+            self.tx_busy = max(0, self.tx_busy - 1)
+            return ready | int(bool(self.rx)) | (0x80 if self.irq else 0)
         if address == 0x4001:
             if not self.rx:
                 raise RuntimeError("RX read without ready")
@@ -83,6 +86,8 @@ class Board:
         elif address == 0x4000:
             self.control = value
         elif address == 0x4001:
+            if self.tx_busy:
+                raise RuntimeError("TX write while busy")
             self.tx.append(value)
         elif self.oled is not None and self.spi and address == 0x6000:
             self.oled.write_port(value)
