@@ -30,6 +30,11 @@ class OLED:
         self.pending = None
         self.parameters = {}
 
+    @property
+    def lit(self):
+        """Pixels are visible: display on, with the internal pump supplying it."""
+        return self.on and self.parameters.get(0x8D) == 0x14
+
     def write_ddr(self, value):
         self.ddr = value
         self._pins(self.port & self.ddr)
@@ -108,7 +113,7 @@ class OLED:
             row = bytearray()
             for x in range(128):
                 bit = (self.vram[(y // 8) * 128 + x] >> (y % 8)) & 1
-                row.extend([255 if self.on and bit else 0] * scale)
+                row.extend([255 if self.lit and bit else 0] * scale)
             rows.extend([b'\x00' + row] * scale)
         def chunk(name, data):
             return (struct.pack(">I", len(data)) + name + data +

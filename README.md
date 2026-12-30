@@ -7,6 +7,22 @@ Heredero de la filosofía de [NanoOS](https://github.com/Dekeitt/nano-os) y
 minimizar ROM, RAM, instrucciones, dispositivos y consumo **sin ocultar el
 coste de las funciones en firmware externo**.
 
+## Hito 07 — la pantalla se apaga sola, en los mismos **2 KiB**
+
+- Tras 33,6 s sin teclas **guarda la nota y apaga la pantalla**, lo que más
+  consume según las hojas de datos. Con ella apagada, la CPU no ejecuta nada.
+- **Cada escritura en NVRAM se comprueba.** Si falla, se ve (`X`), la nota no se
+  pierde de la RAM y la copia anterior queda intacta.
+- 2.039 B ocupados. Mismas ABI, notas y programas que H05. 146 tests.
+
+```sh
+make lowpower test bench-power
+make lowpower-run
+```
+
+Sólo en emulación: el ahorro en miliamperios está sin medir.
+[Uso, medidas y límites](docs/power.md).
+
 ## Hito 05 — ocho notas, programas y ABI en los mismos **2 KiB**
 
 ![Primos menores de 50 calculados por un programa de 47 caracteres](docs/captures/apps-run.png)
@@ -203,6 +219,7 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 - [Interfaz OLED, medidas y contrato de placa (H03)](docs/oled.md)
 - [Escritorio autónomo, teclado y calculadora (H04)](docs/desktop.md)
 - [Aplicaciones, ABI y lenguaje (H05)](docs/apps.md)
+- [Bajo consumo y escrituras comprobadas (H07)](docs/power.md)
 - [Placa: esquema, montaje y mediciones (H02, sin construir)](docs/board.md)
 - [Benchmark reproducible y límites](docs/measurements.md)
 - [Comparación de tamaños con otros sistemas (H06, primera parte)](docs/comparison.md)

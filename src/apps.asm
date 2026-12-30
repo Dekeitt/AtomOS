@@ -33,6 +33,13 @@ STEP = $53
 START = $55
 VARS = $56                 ; A..Z
 
+; Low-power profile only; see power.asm.
+IDLE = $70                 ; 65 ms shots left with the display lit, 16 bits;
+REST = $02                 ; from REST*256, 33.6 s at 1 MHz. High byte 0: dark
+SLEEP = $03                ; bytes of display_table that switch it off,
+CONFIG = $1b               ; that configure it dark,
+WAKE = $1c                 ; and that also light it
+
 .org ROM_BASE
 reset:
     sei
@@ -40,6 +47,10 @@ reset:
     ldx #$ff
     txs
     jsr keyboard_init
+.if POWER
+    ldy #CONFIG
+    jsr display_send
+.else
     ldx #$00
 display_init:
     lda oled_config,x
@@ -47,6 +58,7 @@ display_init:
     inx
     cpx #$19
     bne display_init
+.endif
     ldy #$02               ; the only page not drawn below; display still off
     jsr clear_page
     lda #$00
@@ -125,15 +137,34 @@ status:
     jmp oled_glyph
 
 ; -------- records: two copies each, publish last. Record A is H01/H04's --------
+.if POWER
+; C=1: nothing left to save.
+commit:
+    lda DIRTY
+    lsr a
+    bcs commit_end
+    jsr save
+    lda DIRTY
+    lsr a
+commit_end:
+    rts
+.endif
 ; A = record. Unsaved work is committed before the buffer is replaced.
+; POWER: if it cannot be committed, the buffer and the selection stay.
 select:
     pha
+.if POWER
+    jsr commit
+    pla
+    bcc commit_end
+.else
     lda DIRTY
     lsr a
     bcs select_clean
     jsr save
 select_clean:
     pla
+.endif
     cmp CUR
     beq select_end
 load:
@@ -189,7 +220,11 @@ draw_note:
     ldx #$00
 draw_cell:
     cpx LEN
+.if POWER
+    bcs save_status        ; status itself is out of reach
+.else
     bcs status
+.endif
     lda NOTE,x
     jsr note_cell
     inx
@@ -220,10 +255,14 @@ select_end:
     rts
 
 ; Invalidate the other copy, write it whole, publish: LEN+5 byte writes.
+; POWER: every byte is read back; the copy in force changes only at the end.
 save:
     lda ACTIVE
     eor #$40
+.if POWER
+.else
     sta ACTIVE
+.endif
     sta PTR
     inc GEN
     stz SUM
@@ -244,13 +283,31 @@ save_sum:
 save_byte:
     lda REC,y
     sta (PTR),y
+.if POWER
+    cmp (PTR),y
+    bne save_failed
+.endif
     dey
     bne save_byte
     lda #$a5
     sta (PTR)
+.if POWER
+    cmp (PTR)
+    bne save_failed
+    lda PTR
+    sta ACTIVE
+.endif
     lda #'+'
+save_end:
     sta DIRTY
+save_status:
     jmp status
+.if POWER
+save_failed:
+    dec GEN
+    lda #'X'
+    bra save_end
+.endif
 
 ; Z=1 if the buffer holds a native program. Not typable: keys are below $60.
 native:
@@ -344,6 +401,11 @@ run_zero:
 ; caller: when the last record ends, control goes back to RUN.
 chain:
     jsr select
+.if POWER
+    lda DIRTY
+    lsr a
+    bcc stop               ; could not leave this record
+.endif
 run_record:
     ldx RUN_SP             ; forget open loops and any caller
     txs
@@ -845,8 +907,12 @@ clear_byte:
     rts
 
 .include "glyph.asm"
+.if POWER
+.include "power.asm"
+.else
 .include "oled_config.asm"
 .include "keyboard.asm"
+.endif
 body_end:
 
 ; -------- ABI v1: fixed addresses, independent of the size of the ROM --------
