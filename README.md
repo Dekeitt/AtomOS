@@ -23,7 +23,7 @@ coste de las funciones en firmware externo**.
 | ROM completa / ocupada | **2.048 B** / 1.972 B |
 | SRAM mapeada / página cero usada | 512 B / 112 B |
 | NVRAM / GDDRAM separadas | 1.024 B / 1.024 B |
-| Verificación local acumulada | 76 tests |
+| Verificación local acumulada | 85 tests |
 
 ```sh
 make apps test demo-apps
@@ -202,6 +202,8 @@ printf 'r' | python3 tools/run.py --nvram build/demo.bin
 - [Arquitectura y mapa de memoria (H01)](docs/architecture.md)
 - [Interfaz OLED, medidas y contrato de placa (H03)](docs/oled.md)
 - [Escritorio autónomo, teclado y calculadora (H04)](docs/desktop.md)
+- [Aplicaciones, ABI y lenguaje (H05)](docs/apps.md)
+- [Placa: esquema, montaje y mediciones (H02, sin construir)](docs/board.md)
 - [Benchmark reproducible y límites](docs/measurements.md)
 - [Hoja de ruta y criterios del récord](docs/roadmap.md)
 - [Código nativo](src/atom.asm)

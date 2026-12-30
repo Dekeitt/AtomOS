@@ -1,5 +1,5 @@
 PYTHON ?= python3
-.PHONY: build oled oled-spi desktop apps test bench bench-oled bench-desktop bench-apps sizemap run demo demo-desktop demo-apps desktop-run apps-run clean
+.PHONY: board flash build oled oled-spi desktop apps test bench bench-oled bench-desktop bench-apps sizemap run demo demo-desktop demo-apps desktop-run apps-run clean
 build:
 	$(PYTHON) tools/build.py
 oled:
@@ -20,6 +20,10 @@ bench-desktop:
 	$(PYTHON) tools/bench_desktop.py
 bench-apps:
 	$(PYTHON) tools/bench_apps.py
+board:
+	$(PYTHON) tools/board.py
+flash:
+	$(PYTHON) tools/flash.py
 sizemap:
 	$(PYTHON) tools/sizemap.py
 demo-apps: apps
