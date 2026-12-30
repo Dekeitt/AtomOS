@@ -1,0 +1,36 @@
+# Hoja de ruta
+
+Objetivo: un sistema operativo autónomo, persistente, programable y con
+interfaz de escritorio que compita por el menor tamaño y RAM dentro de
+una categoría funcional definida. No sacrificar una función de la
+categoría sólo para bajar la cifra.
+
+| Hito | Presupuesto propuesto (ROM total) | Criterio de aceptación |
+|---|---:|---|
+| H01 serie | 512 B (verificado localmente) | Reset, editor, lectura/guardado, intérprete lineal y pruebas de cortes |
+| H02 placa | 512 B si cabe; si no, 1 KiB | Arranque en W65C02 real, RX/WAI/TX, NVRAM físicamente probada, medidor de corriente |
+| H03 pantalla | ≤ 2 KiB | Driver monocromo directo, fuente propia, navegación visible; medir VRAM y SRAM |
+| H04 Desktop | ≤ 4 KiB | Entrada física, editor persistente, calculadora, ejecución de programas independientes del idioma de la UI; sin ordenador anfitrión |
+| H05 aplicaciones | ≤ 8 KiB | Varias notas/apps, formato y ABI documentados, benchmark de VM vs código nativo |
+| H06 récord | No predeterminado | Comparación con sistemas equivalentes, placa reproducible y prueba externa |
+
+Los presupuestos son hipótesis para gestionar el diseño, no promesas.
+No copiar binarios ni código de NanoOS o dekeOS. Para H02, diseñar la
+placa o escoger una placa compatible; medir corriente en reposo, reloj
+activo y tiempo UART, y revisar si se necesita tratamiento de DCD/overrun.
+
+## Métricas que no se pueden maquillar
+
+Publicar para cada perfil: ROM real y bytes ocupados, ROM de periféricos
+o firmware necesario, SRAM mapeada y pico observado, NVRAM, VRAM, requisitos
+de periféricos, ciclos e instrucciones de trabajo, latencia y energía en
+hardware, y programa que reproduce cada medida. Conservar pruebas
+anteriores y usar límites coherentes; no comparar el tamaño flat de AtomOS
+con un ELF sin incluir los costes de carga equivalentes.
+
+H01 compite como entorno autónomo de consola mínima; no se compara
+directamente con dekeOS (escritorio y aplicaciones) ni con NanoOS
+(procesos, MMU y FAT). Consultar [bootOS](https://github.com/nanochess/bootOS)
+y sistemas basados en Forth antes de afirmar un récord de consola. Para
+escritorio comparar sólo con entornos que cumplan el mismo contrato
+funcional, informando si dependen de firmware o memoria externa.

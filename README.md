@@ -1,2 +1,110 @@
 # AtomOS
-Sistema operativo autónomo de 8 bits para W65C02, diseñado para minimizar ROM y RAM.
+
+**Un sistema operativo experimental autónomo para una CPU de 8 bits, construido desde cero.**
+
+Heredero de la filosofía de [NanoOS](https://github.com/Dekeitt/nano-os) y
+[dekeOS](https://github.com/Dekeitt/DekeOS), no de su código. El objetivo es
+minimizar ROM, RAM, instrucciones, dispositivos y consumo **sin ocultar el
+coste de las funciones en firmware externo**.
+
+## Hito 01 — ROM de 512 bytes
+
+| Medición | Resultado en el modelo W65C02 |
+|---|---:|
+| Imagen ROM completa, incluidos vectores | **512 B** |
+| Bytes ocupados (código, datos, vectores) | **498 B** |
+| Relleno de la imagen | 14 B |
+| RAM direccionable de la placa | **512 B** |
+| Estado y buffer de nota en página cero | 68 B |
+| Pila máxima observada en el benchmark | 5 B |
+| NVRAM direccionable | 128 B |
+| Arranque en frío hasta espera de entrada | 66 instrucciones / 223 ciclos de CPU modelados |
+| Guardar nota de 60 B | 625 instrucciones / 1.911 ciclos / 65 escrituras |
+| Reposo lógico sin entrada | 0 instrucciones |
+
+No requiere BIOS, cargador, intérprete externo ni sistema operativo invitado.
+El código máquina se ejecuta en el lugar desde ROM. La CPU es emulada por
+py65; **no se ha probado aún en silicio real**. Los tiempos no son medidas de
+hardware y no incluyen transmisión UART, reset eléctrico ni espera de
+periféricos. La terminal serie es externa; no hay escritorio gráfico todavía.
+
+### Qué hace
+
+- Consola interactiva de un carácter, con ayuda.
+- Editor de una nota ASCII de hasta 60 bytes (borrado, capacidad acotada).
+- Lectura y guardado explícito en NVRAM.
+- Recuperación de la nota tras reset: dos registros alternos y publicación
+  del nuevo registro al final.
+- Intérprete lineal integrado con acumulador de 8 bits, capaz de producir
+  resultados y salida serie; no es una VM general ni ejecuta binarios externos.
+- Espera de eventos con WAI, sin heartbeat, scheduler periódico ni heap.
+
+El guardado transaccional se prueba en cada posición de escritura, incluso
+antes de la primera escritura y al finalizar el commit, tanto en NVRAM
+virgen como cuando ya hay dos generaciones. Garantía limitada al contrato
+de escrituras individuales atómicas y duraderas especificado en la
+[arquitectura](docs/architecture.md).
+
+## Compilar y probar
+
+Python 3 en el anfitrión; py65 1.2.0 es herramienta de ensamblado y emulación,
+**no una dependencia del binario invitado**.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+make build test bench
+make run
+```
+
+En Windows se puede usar WSL para la consola interactiva. El ROM plano sale
+en `build/atom.rom` y las direcciones en `build/symbols.json`.
+
+| Tecla | Acción |
+|---|---|
+| `?` | Ayuda |
+| `e` | Reemplazar nota, terminar con Enter |
+| Backspace / Delete | Borrar el último carácter durante edición |
+| `r` | Leer nota |
+| `s` | Guardar nota |
+| `x` | Interpretar la nota como programa |
+| Ctrl+C / Ctrl+D | Salir del emulador (no del firmware) |
+
+No hace falta Enter después de los comandos de un carácter. Los símbolos
+del lenguaje de programas son:
+
+| Símbolo | Operación |
+|---|---|
+| 0–9 | Carga ese número en el acumulador |
+| + / - | Incrementa / decrementa con wrap de 8 bits |
+| . | Imprime el acumulador en dos dígitos hexadecimales |
+| ! | Emite el acumulador como byte por UART |
+| Otro | Ignorado |
+
+Ejemplo: escribir `e9+.0-.`, Enter, después `x` da `0AFF`.
+Para guardar, `s`. El intérprete no proporciona saltos, pila de operandos,
+seguridad de aplicaciones ni Turing-completitud. Tiene un límite intrínseco
+de 60 instrucciones de entrada. Todo el estado de trabajo reside en RAM.
+
+```sh
+printf 'e9+.0-.\nxsr' | python3 tools/run.py --nvram build/demo.bin
+printf 'r' | python3 tools/run.py --nvram build/demo.bin
+```
+
+## Documentación
+
+- [Arquitectura y mapa de memoria](docs/architecture.md)
+- [Benchmark reproducible y límites](docs/measurements.md)
+- [Hoja de ruta y criterios del récord](docs/roadmap.md)
+- [Código nativo](src/atom.asm)
+- [Pruebas end-to-end en máquina virtual](tests/test_atom.py)
+
+## Qué no afirmamos
+
+No afirmamos que AtomOS ya sea el sistema operativo más pequeño del mundo:
+existen monitores, Forths y sistemas de sector de arranque aún menores o con
+funciones diferentes. H01 es una base para medir y evolucionar, no todavía
+un escritorio completo. Sin aislamiento, sistema de archivos general ni
+controlador gráfico. El objetivo de escritorio de 4 KiB es una hipótesis
+de trabajo, no una medición. La licencia queda pendiente de elección.
